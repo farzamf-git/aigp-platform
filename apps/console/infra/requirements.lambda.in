@@ -1,0 +1,6 @@
+aigp-console-api[agents,temporal]==0.4.0
+aigp-runtime[gateway,oidc]==0.4.0
+aigp-delivery==0.4.0
+aigp-testing==0.4.0
+boto3==1.44.3
+botocore==1.44.3

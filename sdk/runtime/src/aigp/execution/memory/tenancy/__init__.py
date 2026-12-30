@@ -1,0 +1,3 @@
+"""Tenant-safe namespace contracts."""
+
+

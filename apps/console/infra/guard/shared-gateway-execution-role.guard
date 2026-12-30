@@ -1,0 +1,25 @@
+let roles = Resources.*[ Type == 'AWS::IAM::Role' ]
+# The service trusts only this account's Gateways of this name (confused-deputy protection, agentcore-facts.md 7).
+rule gateway_service_trust {
+    %roles.Properties.AssumeRolePolicyDocument.Statement[0].Principal.Service == 'bedrock-agentcore.amazonaws.com'
+    %roles.Properties.AssumeRolePolicyDocument.Statement[0].Action == 'sts:AssumeRole'
+    %roles.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringEquals."aws:SourceAccount".Ref == 'AWS::AccountId'
+    %roles.Properties.AssumeRolePolicyDocument.Statement[0].Condition.ArnLike."aws:SourceArn"."Fn::Sub" == 'arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${GatewayName}-*'
+    %roles.Properties.MaxSessionDuration == 3600
+    %roles.DeletionPolicy == 'Retain'
+    %roles.UpdateReplacePolicy == 'Retain'
+}
+rule gateway_role_denies_user_override {
+    some %roles.Properties.Policies[*].PolicyDocument.Statement[*] {
+        Sid == 'NoInvokeForUser'
+        Effect == 'Deny'
+        Action == ['bedrock-agentcore:InvokeAgentRuntimeForUser']
+    }
+}
+# Planned (rendered) template only: Policy guardrail conditions need InvokeGuardrailChecks (FAS, fail closed).
+rule gateway_role_runs_policy_guardrails when %roles.Properties.Policies[*].PolicyDocument.Statement[*].Sid exists {
+    some %roles.Properties.Policies[*].PolicyDocument.Statement[*] {
+        Sid == 'PolicyGuardrailChecks'
+        Action == ['bedrock:InvokeGuardrailChecks']
+    }
+}

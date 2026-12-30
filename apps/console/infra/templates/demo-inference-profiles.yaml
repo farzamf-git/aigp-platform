@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AIGP demo application inference profiles (demo live batch 1, runbook step 15): the tagged routes hub v1's
+  catalog names. Each copies a US cross-Region system profile; the aigp:use-case and aigp:lob tags are what
+  the Control catalog check reads (catalog_validation USE_CASE_TAG and LOB_TAG). No key, no IAM.
+Parameters:
+  PrimaryModelId:
+    Type: String
+    AllowedPattern: "^us\\.[a-z0-9.-]+$"
+    Description: The primary model ID (use-case-binding.yaml Models include passes it); no default.
+  FallbackModelId:
+    Type: String
+    AllowedPattern: "^us\\.[a-z0-9.-]+$"
+    Description: The fallback model ID (use-case-binding.yaml Models include passes it); no default.
+  UseCaseTag:
+    Type: String
+    AllowedPattern: "^[a-z0-9-]{1,64}$"
+    Description: The use case's id (use-case-binding.yaml passes UseCaseId); no default.
+  LobTag:
+    Type: String
+    Default: demo
+    AllowedPattern: "^[a-z0-9-]{1,64}$"
+Resources:
+  PrimaryProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Sub "aigp-demo-${UseCaseTag}-primary"
+      Description: !Sub "AIGP demo ${UseCaseTag} primary model route"
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${PrimaryModelId}"
+      Tags:
+        - {Key: "aigp:use-case", Value: !Ref UseCaseTag}
+        - {Key: "aigp:lob", Value: !Ref LobTag}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Sub "aigp-demo-${UseCaseTag}-fallback"
+      Description: !Sub "AIGP demo ${UseCaseTag} fallback model route"
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case", Value: !Ref UseCaseTag}
+        - {Key: "aigp:lob", Value: !Ref LobTag}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+Outputs:
+  PrimaryProfileArn:
+    Value: !GetAtt PrimaryProfile.InferenceProfileArn
+  FallbackProfileArn:
+    Value: !GetAtt FallbackProfile.InferenceProfileArn
+  PrimarySourceProfileArn:
+    Value: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${PrimaryModelId}"
+  FallbackSourceProfileArn:
+    Value: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+  UseCaseTag:
+    Value: !Ref UseCaseTag
+  LobTag:
+    Value: !Ref LobTag

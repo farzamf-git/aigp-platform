@@ -1,0 +1,47 @@
+# D0 live batch (plan 8.5): X-2 up, down, up on the demo environment, run by live_runner.py under the
+# per-wave batch lock. The X-11 snapshot runs first as its own step once X-11 merges; the AIGP demo
+# Gateway steps follow in the 8.5 order. Every capture is declared or not_applicable with a reason (G17).
+wave = "d0"
+
+[[steps]]
+name = "demo-up-1"
+command = ["uv", "run", "--no-sync", "python", "apps/console/infra/tools/host.py", "up", "--environment", "{environment}",
+           "--account", "{account}", "--region", "{region}", "--stack", "{stacks.console}",
+           "--approvals", "build/live/d0/approved-digests.json"]
+stacks = ["aigp-{environment}-identity", "aigp-{environment}-console"]
+log_groups = ["/aws/lambda/aigp-{environment}-console-api", "/aws/lambda/aigp-{environment}-console-worker"]
+analyzers = true
+not_applicable = {sfn_history = "the demo Console has no Step Functions state machine in D0"}
+
+[[steps]]
+name = "demo-gateway-parameters"
+command = ["uv", "run", "--no-sync", "python", "apps/console/infra/tools/host.py", "gateway-parameters",
+           "--environment", "{environment}", "--account", "{account}", "--region", "{region}", "--stack", "{stacks.console}"]
+depends_on = ["demo-up-1"]
+[steps.not_applicable]
+cfn_events = "writes local parameter files only"
+sfn_history = "no Step Functions"
+lambda_logs = "no Lambda runs"
+access_analyzer = "no IAM change"
+
+[[steps]]
+name = "demo-down"
+command = ["uv", "run", "--no-sync", "python", "apps/console/infra/tools/host.py", "down", "--environment", "{environment}",
+           "--account", "{account}", "--region", "{region}", "--stack", "{stacks.console}"]
+depends_on = ["demo-gateway-parameters"]
+[steps.not_applicable]
+cfn_events = "deleted stacks are read back from the teardown receipt"
+sfn_history = "no Step Functions"
+lambda_logs = "no Lambda runs during delete"
+access_analyzer = "deletes only"
+
+[[steps]]
+name = "demo-up-2"
+command = ["uv", "run", "--no-sync", "python", "apps/console/infra/tools/host.py", "up", "--environment", "{environment}",
+           "--account", "{account}", "--region", "{region}", "--stack", "{stacks.console}",
+           "--approvals", "build/live/d0/approved-digests.json"]
+depends_on = ["demo-down"]
+stacks = ["aigp-{environment}-identity", "aigp-{environment}-console"]
+log_groups = ["/aws/lambda/aigp-{environment}-console-api", "/aws/lambda/aigp-{environment}-console-worker"]
+analyzers = true
+not_applicable = {sfn_history = "the demo Console has no Step Functions state machine in D0"}

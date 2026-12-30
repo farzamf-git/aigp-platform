@@ -1,0 +1,44 @@
+"""Dependency-inversion seams for execution hosts and clients."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any, Protocol, runtime_checkable
+
+from aigp.shared.contracts.execution.models import (
+    RuntimeHostTarget,
+    RuntimeInvocation,
+    RuntimeRequestContext,
+    RuntimeResponse,
+)
+
+RuntimeHandlerResult = Any | Awaitable[Any]
+RuntimeHandler = Callable[[RuntimeInvocation, RuntimeRequestContext], RuntimeHandlerResult]
+RuntimeControlMatcher = Callable[[Any], bool]
+RuntimeControlHandler = Callable[[Any, RuntimeRequestContext], RuntimeHandlerResult]
+ContextIdentityResolver = Callable[[Mapping[str, str], Any], Any]
+ContextIdentityEvidenceResolver = Callable[[Any, Mapping[str, str], Any], Any]
+ContextJourneyResolver = Callable[[str | None, Mapping[str, str], Any], Any]
+RuntimeEvidenceEmitter = Callable[
+    [str, RuntimeRequestContext, Mapping[str, Any]],
+    None,
+]
+PropagationInjector = Callable[[], Mapping[str, str]]
+LifecycleHook = Callable[[], None | Awaitable[None]]
+
+
+@runtime_checkable
+class RuntimeHostAdapter(Protocol):
+    """Invoke one concrete execution substrate selected by ``RuntimeHostTarget``."""
+
+    def invoke(
+        self,
+        target: RuntimeHostTarget,
+        invocation: RuntimeInvocation,
+    ) -> RuntimeResponse: ...
+
+    async def ainvoke(
+        self,
+        target: RuntimeHostTarget,
+        invocation: RuntimeInvocation,
+    ) -> RuntimeResponse: ...

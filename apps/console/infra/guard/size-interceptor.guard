@@ -1,0 +1,21 @@
+# Request-size interceptor (owner decision 1, W5a): the one custom REQUEST interceptor. It runs only the size
+# handler, behind a `live` alias, with an encrypted log group and a role that has a boundary when one is given.
+let functions = Resources.*[ Type == 'AWS::Lambda::Function' ]
+let aliases = Resources.*[ Type == 'AWS::Lambda::Alias' ]
+let logs = Resources.*[ Type == 'AWS::Logs::LogGroup' ]
+
+rule only_the_size_handler {
+    %functions !empty
+    %functions.Properties.Handler == 'aigp_console_api.providers.aws.size_interceptor.handler'
+    %functions.Properties.Environment.Variables.AIGP_REQUEST_SIZE_CAPS.Ref == 'RequestSizeCapsJson'
+}
+
+rule served_through_the_live_alias {
+    %aliases !empty
+    %aliases.Properties.Name == 'live'
+}
+
+rule log_group_is_encrypted {
+    %logs !empty
+    %logs.Properties.KmsKeyId.Ref == 'PlatformEncryptionKeyArn'
+}

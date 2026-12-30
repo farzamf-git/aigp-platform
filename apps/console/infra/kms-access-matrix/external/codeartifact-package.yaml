@@ -1,0 +1,17 @@
+# KMS access matrix (plan F1.1) for the CodeArtifact domain's package key. infra/cloudformation/delivery/codeartifact.yaml
+# creates it (stack aigp-packages, O4), outside apps/console/infra/templates, so it lives under external/. Its key
+# policy delegates to IAM (EnableAccountIAMAdministration) and lets CodeArtifact create grants for the domain
+# (AllowCodeArtifactGrantManagement: kms:ViaService codeartifact, kms:GrantIsForAWSResource). No AIGP role calls it
+# directly: CodeArtifact encrypts packages through its grant.
+key: PackageEncryptionKey
+template: infra/cloudformation/delivery/codeartifact.yaml
+alias: alias/aigp-runtime-prod-codeartifact
+rows:
+  - principal: {AWS: {"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"}}
+    path_kind: account-identity-policies
+    operations: ["kms:*"]
+    evidence: https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html
+  - principal: {AWS: "*"}
+    path_kind: key-policy AllowCodeArtifactGrantManagement (kms:ViaService codeartifact, kms:GrantIsForAWSResource)
+    operations: [kms:CreateGrant, kms:DescribeKey]
+    evidence: https://docs.aws.amazon.com/codeartifact/latest/ug/domain-create.html

@@ -1,0 +1,58 @@
+schema_version = "1"
+distribution_prefix = "aigp"
+publication_enabled = false
+version_source = "blueprints/release/version.toml"
+public_api_snapshot = "blueprints/release/public-api-v1.json"
+
+[repository]
+name = "aigp-platform"
+canonical_slug = "aigp-foundations/aigp-platform"
+
+[organization]
+display_name = "AIGP Foundations"
+python_identifier = "aigp_foundations"
+github_owner = "aigp-foundations"
+distribution_prefix = "aigp"
+
+[supply_chain]
+artifacts_per_distribution = ["wheel", "sdist"]
+signature_required = true
+signing_provider = "aws-kms"
+candidate_binding = "exact-assets"
+promotion_mode = "copy-exact-codeartifact-revision"
+
+[distributions.runtime]
+name_template = "{distribution_prefix}-runtime"
+import_name = "aigp"
+project_path = "sdk/runtime"
+source_scope = ["shared", "governance", "execution", "control_plane"]
+source_inputs = ["sdk/runtime"]
+
+[distributions.delivery]
+name_template = "{distribution_prefix}-delivery"
+import_name = "aigp_delivery"
+project_path = "sdk/delivery"
+source_scope = ["delivery"]
+source_inputs = [
+  "sdk/delivery",
+  "blueprints/delivery/iam/manifests/aigp-permissions.yaml",
+  "infra/cloudformation/delivery/codeartifact.yaml",
+]
+
+[distributions.testing]
+name_template = "{distribution_prefix}-testing"
+import_name = "aigp_testing"
+project_path = "sdk/testing"
+source_scope = ["testing"]
+source_inputs = [
+  "sdk/testing",
+  "blueprints/*/*/certification/manifest.json",
+]
+
+[canonical_api]
+canonical_import_prefixes = [
+  "aigp",
+  "aigp_delivery",
+  "aigp_testing",
+]
+compatibility_aliases_allowed = false

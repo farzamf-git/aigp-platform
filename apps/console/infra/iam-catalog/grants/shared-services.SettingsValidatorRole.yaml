@@ -1,0 +1,8 @@
+# SettingsValidatorRole grants (shared-services.yaml): the validator checks offline (schema, digest), so logs only.
+role: shared-services.SettingsValidatorRole
+policies:
+  SettingsValidate:
+    - Sid: NativeLogging
+      Requirement: aigp.observability.emit
+      Action: [logs:CreateLogStream, logs:PutLogEvents]
+      Resource: !GetAtt SettingsValidatorLog.Arn

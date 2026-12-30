@@ -1,0 +1,58 @@
+# A new AIGP environment: copy this file to <name>.toml in this folder (for example dev1.toml), replace every
+# placeholder, then run every tool with --environment <name>. The name is the file name: lower-case letters and
+# digits, 2 to 8 characters (environments.py). Stack, role and resource names become aigp-<name>-... and the
+# aigp:environment tag becomes <name>; you never type them.
+#
+# Everything this file does not set comes from the base environment's file (its stack steps, Gateway tables, live
+# runner settings and so on). The edition comes from your own hub control set (its seed, then Controller saves). The loader refuses a file that does not set every value below, so no value of the base account
+# reaches yours. 111122223333, us-west-2 and example.com are placeholders.
+base = "demo"
+
+account = "111122223333"                  # Your AWS account ID; every live tool asserts the caller's account
+region = "us-west-2"                      # The Region of your shared Cognito pool and of every AIGP stack
+
+# The shared pool: the stand-alone Console stack eaip-console-shared creates it (manual step 5.4, owner):
+#   host.py bootstrap|plan|deploy|configure --account <account> --region <region> --stack eaip-console-shared
+# Its hosted UI domain is eaip-console-shared-<account>.
+[identity]
+ExternalIdentityRegion = "us-west-2"      # The shared pool's Region
+# The shared pool's hosted UI domain; live_state.py discover-pool finds the pool by it.
+ExternalLoginOrigin = "https://eaip-console-shared-111122223333.auth.us-west-2.amazoncognito.com"
+
+[bootstrap]
+# The release-signing key and its alias come from stack aigp-packages' outputs (demo.toml stack step demo-bootstrap).
+
+[release]
+# The SPKI SHA-256 of ReleaseSigningKeyArn's public key (manual step 5.2 prints it): build_bundle.py and host.py
+# configure refuse an SDK release signed by any other key.
+public_key_spki_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+
+[live_runner]
+evidence_bucket = "aigp-{environment}-evidence-111122223333"  # Your account ID here; the bootstrap stack creates it
+# Your shared pool's committed baseline (manual step 5.4): identity_snapshot.py snapshot writes it, the drift check
+# and live_state.py discover-pool compare against it.
+identity_snapshot = "apps/console/infra/config/{environment}-identity-snapshot.json"
+# The AWS endpoints the live runner preflight resolves: your Region's.
+dns_hosts = ["sts.us-west-2.amazonaws.com", "cloudformation.us-west-2.amazonaws.com",
+             "cognito-idp.us-west-2.amazonaws.com", "logs.us-west-2.amazonaws.com"]
+
+[demo_acceptance]
+# Your Control hub (manual step 4): demo_console.py seed-hub saves hub control set v1 with scope_ref "hub:<name>";
+# hub-publish then publishes head @1 from it. No hub file.
+
+# The scripted test users (manual section 7): a username you receive mail for, and the local file with its password.
+[demo_acceptance.users]
+preparer = {username = "ops+dev1-preparer@example.com", secret = ".local-secrets/dev1-preparer-password"}
+operator = {username = "ops+dev1-operator@example.com", secret = ".local-secrets/dev1-operator-password"}
+builder = {username = "ops+dev1-builder@example.com", secret = ".local-secrets/dev1-builder-password"}
+controller = {username = "ops+dev1-controller@example.com", secret = ".local-secrets/dev1-controller-password"}
+
+# The Budget Action approver, in both steps that name one.
+[stack_steps.demo-provisioning.inputs_from]
+ApproverEmail = "value:ops@example.com"
+
+[stack_steps.demo-budget-backstop.inputs_from]
+ApproverEmail = "value:ops@example.com"
+
+# Optional, not required by the loader: [[use_cases]] here is only a bootstrap seed (use_case_kit.py seed-use-cases;
+# the Console registry owns use cases, created with POST /v1/admin/use-cases). An array replaces the base's.

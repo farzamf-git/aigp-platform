@@ -1,0 +1,155 @@
+:root {
+  /* Dark palette tokens (owner approved "Dark", 28 Dec). Category and inheritance colours used across the Console. */
+  --aigp-cat-access: #539fe5; --aigp-cat-access-soft: #16263b;
+  --aigp-cat-ops: #29ad32; --aigp-cat-ops-soft: #14291a;
+  --aigp-cat-delivery: #ff5d64; --aigp-cat-delivery-soft: #331a1d;
+  --aigp-cat-platform: #b48bf7; --aigp-cat-platform-soft: #241d35;
+  --aigp-tightened: #ffc069; --aigp-tightened-soft: #2b2416;
+  --aigp-from-hub: #9ccaff; --aigp-from-hub-soft: #1d2a3a;
+}
+.enterprise-console {
+  --aigp-violet: #ae97d8;
+  --aigp-violet-soft: #221736;
+  --aigp-violet-border: #523a78;
+  --aigp-teal: #4fc4c9;
+  --aigp-teal-soft: #173636;
+  --aigp-teal-border: #3a7378;
+  --aigp-orange: #f1b27e;
+  --aigp-orange-soft: #362617;
+  --aigp-orange-border: #785a3a;
+  --aigp-blue: #81b8ee;
+  --aigp-blue-soft: #172536;
+  --aigp-blue-border: #3a5778;
+  --aigp-indigo: #a0a5cf;
+  --aigp-indigo-soft: #171936;
+  --aigp-indigo-border: #3a4078;
+  --plane-color: var(--aigp-violet);
+  --plane-soft: var(--aigp-violet-soft);
+  --plane-border: var(--aigp-violet-border);
+}
+.enterprise-console [data-plane="control"], .enterprise-console[data-plane="control"] {
+  --plane-color: var(--aigp-violet); --plane-soft: var(--aigp-violet-soft); --plane-border: var(--aigp-violet-border);
+}
+.enterprise-console [data-plane="build"], .enterprise-console[data-plane="build"] {
+  --plane-color: var(--aigp-teal); --plane-soft: var(--aigp-teal-soft); --plane-border: var(--aigp-teal-border);
+}
+.enterprise-console [data-plane="execute"], .enterprise-console[data-plane="execute"] {
+  --plane-color: var(--aigp-orange); --plane-soft: var(--aigp-orange-soft); --plane-border: var(--aigp-orange-border);
+}
+.enterprise-console [data-plane="fleet"], .enterprise-console[data-plane="fleet"] {
+  --plane-color: var(--aigp-blue); --plane-soft: var(--aigp-blue-soft); --plane-border: var(--aigp-blue-border);
+}
+/* Owner (platform) and shared pages: AWS squid ink, the top bar colour. */
+.enterprise-console[data-plane="admin"], .enterprise-console[data-plane="overview"] {
+  --plane-color: #a4abb7; --plane-soft: #192534; --plane-border: #414d5c;
+}
+.enterprise-console [data-plane="releases"], .enterprise-console[data-plane="releases"] {
+  --plane-color: var(--aigp-indigo); --plane-soft: var(--aigp-indigo-soft); --plane-border: var(--aigp-indigo-border);
+}
+.enterprise-console #console-header { border-bottom: 2px solid #ff9900; }
+.enterprise-console .enterprise-workspace-bar {
+  background: var(--plane-soft); border: 1px solid var(--plane-border);
+  border-radius: 12px; padding: 16px 20px; gap: 20px;
+  flex-wrap: wrap; /* the 180px use-case context (1ac644a2) plus selector and chips exceed tablet width: wrap, never overflow */
+}
+.enterprise-console .role-label { min-width: 0; }
+/* When the chips do not fit beside the use case they take their own row, still right-aligned. */
+@media (min-width: 701px) { .enterprise-console .role-label { margin-left: auto; max-width: 100%; } }
+.role-assignments { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.role-assignments strong {
+  font-size: 12px; line-height: 1.6; padding: 4px 10px; border-radius: 6px;
+  color: var(--aigp-indigo); background: #161d26; border: 1px solid var(--aigp-indigo-border);
+}
+.role-assignments [data-role="admin"], .role-assignments [data-role="controller"] { color: var(--aigp-violet); border-color: var(--aigp-violet-border); }
+.role-assignments [data-role="builder"] { color: var(--aigp-teal); border-color: var(--aigp-teal-border); }
+.role-assignments [data-role="executor"] { color: var(--aigp-orange); border-color: var(--aigp-orange-border); }
+.role-assignments [data-role="superuser"] { color: var(--aigp-blue); border-color: var(--aigp-blue-border); }
+.enterprise-console .console-content h1::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--plane-color); margin: 0 10px 3px 0;
+}
+.enterprise-console .workspace-path { gap: 2px; border: 0; }
+.enterprise-console .workspace-path a {
+  padding: 20px; background: var(--plane-soft); border-bottom: 2px solid var(--plane-color);
+}
+.enterprise-console .workspace-path strong { color: var(--plane-color); }
+.enterprise-console .workspace-path a:hover { background: #161d26; }
+.enterprise-console .configuration-studio { border-color: var(--plane-border); }
+.enterprise-console .configuration-studio-heading { background: var(--plane-color); color: #0f1b2a; }
+.enterprise-console .configuration-studio-heading > span:last-child:not(:first-child) { color: #0f1b2a; }
+.enterprise-console .configuration-studio textarea {
+  caret-color: var(--plane-color); scrollbar-color: var(--plane-color) var(--plane-soft);
+}
+.enterprise-console .capability-navigation { background: #211736; border-color: var(--aigp-violet-border); }
+.enterprise-console .capability-choice:hover { background: var(--aigp-violet-soft); }
+.enterprise-console .capability-choice.selected { color: var(--aigp-violet); background: var(--aigp-violet-soft); border-color: var(--aigp-violet); }
+.enterprise-console .capability-workbench-heading > svg,
+.enterprise-console .binding-flow > span { color: var(--aigp-violet); }
+.enterprise-console .binding-flow-destination {
+  color: var(--aigp-violet); background: var(--aigp-violet-soft); border-color: var(--aigp-violet-border);
+}
+.enterprise-console .binding-indicator.bound { color: var(--aigp-violet); background: #231736; }
+.enterprise-console .universal-binding > svg { color: var(--aigp-violet); }
+.enterprise-console .locked-capability-strip { border-color: var(--aigp-violet-border); }
+.enterprise-console .locked-capability-strip > div { color: #b19cd4; background: #231736; border-bottom-color: #543a78; }
+.enterprise-console .enterprise-topology { background: #173136; }
+.enterprise-console .enterprise-topology .react-flow__node { border-color: var(--aigp-teal-border); }
+.enterprise-console .enterprise-topology .react-flow__node.selected {
+  color: #7ee9f1; border-color: var(--aigp-teal); background: var(--aigp-teal-soft);
+  box-shadow: 0 2px 6px #3ee2ea1f;
+}
+.enterprise-console .enterprise-topology .react-flow__node-input {
+  background: var(--aigp-violet-soft); border-color: var(--aigp-violet-border); color: #b19cd4;
+}
+.enterprise-console .agent-picker button.selected {
+  color: var(--aigp-teal); background: var(--aigp-teal-soft); border-color: var(--aigp-teal);
+}
+.enterprise-console .studio-lifecycle li.current { color: var(--plane-color); }
+.enterprise-console .studio-lifecycle li.current > span { background: var(--plane-color); border-color: var(--plane-color); }
+.enterprise-console .execution-stages li[data-complete="false"] span { color: var(--aigp-orange); border-color: var(--aigp-orange-border); background: var(--aigp-orange-soft); }
+.enterprise-console .lineage-strip { border-top: 1px solid var(--plane-border); background: var(--plane-soft); padding: 16px; border-radius: 8px; }
+.enterprise-console .lineage-strip li > span { color: var(--plane-color); }
+.enterprise-console .architecture-flow li { padding: 14px 12px; background: var(--plane-soft); border-bottom-color: var(--plane-border); }
+.enterprise-console .architecture-flow li strong { color: var(--plane-color); }
+.enterprise-console .architecture-foundation { background: var(--aigp-violet-soft); color: #b19cd4; }
+.enterprise-console ::selection { background: #221736; color: #b39bd4; }
+.sign-in-page .sign-in-brand { color: #ae97d8; border-bottom: 3px solid #ff9900; padding-bottom: 16px; }
+@media (max-width: 700px) {
+  .enterprise-console .enterprise-workspace-bar { padding: 14px 16px; }
+  .role-assignments { justify-content: flex-start; }
+  .enterprise-console .workspace-path a { padding: 16px; }
+}
+/* Section colour (owner palette, 25 Dec). Every page carries its persona's plane colour (EnterpriseShell sets data-plane):
+   a 4px band on top of the workspace bar and a 4px left accent on every container. data-tone ties a section to its type
+   instead: act = blue (act here), done = green (done or live), attention = amber. Header bands alternate between a tint
+   and white with a coloured rule, so two neighbouring containers never share a tint. Cloudscape keeps its status colours;
+   chips in a band sit on a white pill so a blue chip never sits on a blue band. Orange stays brand and active only. */
+.enterprise-console .enterprise-workspace-bar { border-top: 4px solid var(--plane-color); }
+/* Outer containers only: tables and nested containers reuse the Container root class. */
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *) { --tone: var(--plane-color); box-shadow: inset 4px 0 0 var(--tone); }
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)[data-tone] { --tone: #539fe5; }
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)[data-tone="done"] { --tone: #7ef1a8; }
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)[data-tone="attention"] { --tone: #f1cb7e; }
+/* Cloudscape's scoped rules carry id-level specificity, hence !important. */
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *) > [class*="awsui_content-wrapper_"] > [class*="awsui_header_14iqq"] {
+  background: color-mix(in srgb, var(--tone) 9%, #161d26) !important; border-bottom: 1px solid color-mix(in srgb, var(--tone) 30%, #414d5c);
+  box-shadow: inset 4px 0 0 var(--tone);
+}
+.enterprise-console .console-content :nth-child(even of :has(> [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *))) > [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *):not([data-tone="live"]) > [class*="awsui_content-wrapper_"] > [class*="awsui_header_14iqq"],
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *):nth-child(even of [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)):not([data-tone="live"]) > [class*="awsui_content-wrapper_"] > [class*="awsui_header_14iqq"] {
+  background: #161d26 !important; border-bottom: 2px solid var(--tone);
+}
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *) > [class*="awsui_content-wrapper_"] > [class*="awsui_header_14iqq"] [class*="awsui_root_1cbgc"] {
+  background: #161d26; border-radius: 10px; padding: 1px 8px; box-shadow: 0 0 0 1px #414d5c; display: inline-block;
+}
+/* Live on the Gateway: what AgentCore actually enforces, read back. A solid squid-ink band (the top bar colour) and a
+   dashed divider above it set it apart from the stored control boxes; its tables stay on white. */
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)[data-tone="live"] { --tone: #7ef1a8; margin-top: 28px; overflow: visible; }
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)[data-tone="live"]::before {
+  content: ""; position: absolute; top: -18px; left: 0; right: 0; border-top: 2px dashed #879596;
+}
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)[data-tone="live"] > [class*="awsui_content-wrapper_"] > [class*="awsui_header_14iqq"] {
+  background: #232f3e !important; border-bottom: 3px solid #3eea7d !important;
+}
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)[data-tone="live"] > [class*="awsui_content-wrapper_"] > [class*="awsui_header_14iqq"] :is(h2, p, span, div) { color: #fff !important; }
+.enterprise-console .console-content [class*="awsui_root_14iqq"]:not([class*="awsui_root_14iqq"] *):not(.aigp-box *):not(.aigp-open-box *)[data-tone="live"] > [class*="awsui_content-wrapper_"] > [class*="awsui_header_14iqq"] [class*="awsui_badge"] { color: #fff !important; background: #00802f !important; }

@@ -1,0 +1,10 @@
+# AWS::AppConfig::ExtensionAssociation: deploy-time permissions (registry handlers + overlay), IAM module (README.md).
+type: AWS::AppConfig::ExtensionAssociation
+doc: https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-appconfig-extensionassociation.html
+registry: {schema_sha256: d65d417e07598d88dca547f5e64fb03a53a08cb009d5ab161c4e346e7dfbfb5e, time_created: '', fetched: '2026-12-22'}
+deploy:
+  create: ['appconfig:CreateExtensionAssociation', 'appconfig:TagResource']
+  read: ['appconfig:GetExtensionAssociation', 'appconfig:ListTagsForResource']
+  update: ['appconfig:TagResource', 'appconfig:UntagResource', 'appconfig:UpdateExtensionAssociation']
+  delete: ['appconfig:DeleteExtensionAssociation', 'appconfig:UntagResource']
+  list: ['appconfig:ListExtensionAssociations']

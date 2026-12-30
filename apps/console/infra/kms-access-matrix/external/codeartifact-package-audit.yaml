@@ -1,0 +1,21 @@
+# KMS access matrix (plan F1.1) for the CodeArtifact package audit key. infra/cloudformation/delivery/codeartifact.yaml
+# creates it (stack aigp-packages, O4), outside apps/console/infra/templates, so it lives under external/. It encrypts
+# the package audit log group and trail: its key policy delegates to IAM (EnableAccountIAMAdministration) and lets the
+# Region's CloudWatch Logs service (AllowRegionalCloudWatchLogsEncryption, aws:logs:arn context) and CloudTrail
+# (AllowCloudTrailEncryption) use it. No AIGP role calls it directly.
+key: AuditEncryptionKey
+template: infra/cloudformation/delivery/codeartifact.yaml
+alias: alias/aigp-runtime-prod-package-audit
+rows:
+  - principal: {AWS: {"Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"}}
+    path_kind: account-identity-policies
+    operations: ["kms:*"]
+    evidence: https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html
+  - principal: {Service: {"Fn::Sub": "logs.${AWS::Region}.${AWS::URLSuffix}"}}
+    path_kind: key-policy AllowRegionalCloudWatchLogsEncryption (kms:EncryptionContext:aws:logs:arn)
+    operations: [kms:Encrypt, kms:Decrypt, "kms:ReEncrypt*", "kms:GenerateDataKey*", kms:DescribeKey]
+    evidence: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html
+  - principal: {Service: cloudtrail.amazonaws.com}
+    path_kind: key-policy AllowCloudTrailEncryption
+    operations: ["kms:GenerateDataKey*", kms:DescribeKey]
+    evidence: https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-kms-key-policy-for-cloudtrail.html

@@ -1,0 +1,89 @@
+# AutomaticPauseRole grants (console.yaml), rendered by tools/iam_render.py when host.py plans the stack. The 3.I
+# automatic-pause trigger (providers/aws/automatic_pause_trigger.py, owner IAM list 21 Dec 23:55 item 3): read
+# violation metrics and the month's cost, then pause through the Console API's own path (the pause state and its
+# ControlEvent, the overrides deployment, the pause forbid on the engine). Owners as in console.ConsoleApiRole.yaml:
+# actions from the IAM catalog (app.control.automatic-pause.trigger), Sid, Resource, Condition and If here, KMS
+# statements from their kms-access-matrix row (KeyRow). Each statement mirrors the ConsoleApiRole statement it names.
+role: console.AutomaticPauseRole
+policies:
+  AutomaticPause:
+    - Sid: ViolationMetrics  # PolicyViolations (AIGP/SharedGateway); GetMetricData has no resource type
+      Requirement: app.control.automatic-pause.trigger
+      Action: cloudwatch:GetMetricData
+      Resource: "*"
+    - Sid: MonthCost  # by the use-case cost allocation tag; no resource scoping, 0.01 USD per call
+      Requirement: app.control.automatic-pause.trigger
+      Action: ce:GetCostAndUsage
+      Resource: "*"
+    - Sid: ReadAgentSettings  # the API's hosted settings (ConsoleApiRole ReadAgentSettings)
+      Requirement: app.control.automatic-pause.trigger
+      Action: ssm:GetParameter
+      Resource:
+        - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/aigp/console/${AWS::StackName}/agents"
+        - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GatewayActiveParameter}"  # the active Gateway record
+    - Sid: StateItems  # ConsoleApiRole StateItems
+      Requirement: app.control.automatic-pause.trigger
+      Action: [dynamodb:GetItem, dynamodb:Query]
+      Resource: !GetAtt ConsoleStateTable.Arn
+    - Sid: PauseRecords  # the pause, its ControlEvent and the executor pause path's records (ExecuteService)
+      Requirement: app.control.automatic-pause.trigger
+      Action: [dynamodb:PutItem, dynamodb:ConditionCheckItem]
+      Resource: !GetAtt ConsoleStateTable.Arn
+      Condition:
+        ForAllValues:StringEquals:
+          dynamodb:LeadingKeys: [automatic-pauses, control-events, resilience-overrides, idempotency, jobs, job-events,
+                                 commands, command-results, gateway-policy-sets, governance-fences, validation-evidence]
+        "Null":
+          dynamodb:LeadingKeys: "false"
+    - Sid: EncryptConsoleData  # the state table's key (ConsoleApiRole EncryptConsoleData)
+      Requirement: app.control.automatic-pause.trigger
+      KeyRow: console.ConsoleKey
+      Resource: !GetAtt ConsoleKey.Arn
+    - If: HasGatewayOverrides
+      Sid: DeployGatewayOverrides  # the pause override (ConsoleApiRole DeployGatewayOverrides)
+      Requirement: app.control.automatic-pause.trigger
+      Action: [appconfig:CreateHostedConfigurationVersion, appconfig:StartDeployment,
+               appconfig:ListHostedConfigurationVersions, appconfig:ListDeployments]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${GatewayAppConfigApplicationId}"
+        - !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${GatewayAppConfigApplicationId}/configurationprofile/${GatewayOverridesProfileId}"
+        - !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${GatewayAppConfigApplicationId}/environment/${GatewayOverridesEnvironmentId}"
+        - !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:deploymentstrategy/${ControlBundlePointerStrategy}"
+    - If: HasApprovedConfigurationPin
+      Sid: ApprovedConfigurationPin  # the pause forbid path reads the approved configuration
+      Requirement: app.control.automatic-pause.trigger
+      Action: [appconfig:StartConfigurationSession, appconfig:GetLatestConfiguration]
+      Resource: !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${GatewayAppConfigApplicationId}/environment/${GatewayApprovedConfigurationEnvironmentId}/configuration/${GatewayApprovedConfigurationProfileId}"
+    - Sid: Manifests  # the pinned approved configuration object (read only)
+      Requirement: app.control.automatic-pause.trigger
+      Action: [s3:GetObject, s3:GetObjectVersion]
+      Resource: !Sub "${ConsoleManifestBucket.Arn}/*"
+    - If: HasGatewayPolicyEngine
+      Sid: PauseForbidPolicies  # ConsoleApiRole ConvergeSharedEnginePolicies
+      Requirement: app.control.automatic-pause.trigger
+      Action: [bedrock-agentcore:CreatePolicy, bedrock-agentcore:UpdatePolicy, bedrock-agentcore:DeletePolicy,
+               bedrock-agentcore:GetPolicy, bedrock-agentcore:ListPolicySummaries, bedrock-agentcore:ListPolicies,
+               bedrock-agentcore:GetPolicySummary, bedrock-agentcore:GetPolicyEngine,
+               bedrock-agentcore:GetPolicyEngineSummary]
+      # Engine family aigp_<env>_gw*: a swap-engine keeps the grant (gateway_binding.py names the active one).
+      Resource: [!Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:policy-engine/aigp_${AigpEnvironment}_gw*", !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:policy-engine/aigp_${AigpEnvironment}_gw*/policy/*"]
+    - If: HasGatewayPolicyEngine
+      Sid: ScopePoliciesToTheExactGateway  # ConsoleApiRole ScopePoliciesToTheExactGateway
+      Requirement: app.control.automatic-pause.trigger
+      Action: [bedrock-agentcore:ManageResourceScopedPolicy, bedrock-agentcore:InvokeGateway,
+               bedrock-agentcore:GetGateway, bedrock-agentcore:GetGatewayTarget,
+               bedrock-agentcore:ListGatewayTargets]
+      # Gateway family aigp-<env>-gw*: a swap-gateway keeps the grant (gateway_binding.py names the active one).
+      Resource: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/aigp-${AigpEnvironment}-gw*"
+    - If: HasGatewayPolicyEngine
+      Sid: EncryptExactPolicyEngineContext  # ConsoleApiRole EncryptExactPolicyEngineContext
+      Requirement: app.control.automatic-pause.trigger
+      KeyRow: external/gateway-policy-engine
+      Resource: !Sub "${GatewayPolicyEngineKeyArn}"
+      Condition:
+        StringLike:
+          kms:EncryptionContext:aws:bedrock-agentcore-policy:policy-engine-arn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:policy-engine/aigp_${AigpEnvironment}_gw*"
+    - Sid: FunctionLogs
+      Requirement: aigp.observability.emit
+      Action: [logs:CreateLogStream, logs:PutLogEvents]
+      Resource: !Sub "${AutomaticPauseLogGroup.Arn}:*"

@@ -1,0 +1,47 @@
+# G4: every queue, event source mapping, pipe, rule, delivery stream or SAM async event in a
+# Console template, each with its written reason. tools/check_cfn.py fails on a hop that is not
+# listed here and on a listed hop that no longer exists. Add an entry only with the PR's `reason:` line.
+hops:
+  - template: console.yaml
+    resource: ConsoleDeadLetterQueue
+    type: AWS::SQS::Queue
+    reason: Keeps work requests that failed five times for operator review instead of dropping them.
+  - template: console.yaml
+    resource: ConsoleWorkRequestQueue
+    type: AWS::SQS::Queue
+    reason: Buffers CI work requests so the worker runs one long job at a time with retries.
+  - template: console.yaml
+    resource: ConsoleWorkRequestRule
+    type: AWS::Events::Rule
+    reason: Routes aigp.console.ci.requested events from the Console bus to the work queue.
+  - template: console.yaml
+    resource: ConsoleWorkerFunction/Events/WorkRequests
+    type: SQS
+    reason: The worker's SAM SQS event; the mapping that drains the work queue.
+  - template: console.yaml
+    resource: AutomaticPauseFunction/Events/EveryFiveMinutes
+    type: Schedule
+    reason: Five-minute automatic-pause evaluation (3.I); no request path waits on it, and a missed run is the next run's.
+  - template: console.yaml
+    resource: CostRollupFunction/Events/Daily
+    type: Schedule
+    reason: Hourly cost rollup of today and any open earlier day; no request path waits on it, and a missed run is the next run's (7 days back).
+  - template: console.yaml
+    resource: ControlBundleOutboxFunction/Events/HeadStream
+    type: DynamoDB
+    reason: The control-bundle head's DynamoDB Streams record is the publish outbox (plan T3, CTL-1); one record at a time, retried until delivered.
+  - template: console.yaml
+    resource: GatewayHeadRebuildRule
+    type: AWS::Events::Rule
+    reason: A Console stack update may move the outbox's approved configuration, so the outbox rebuilds the whole Gateway head (deploys only on a change); no request path waits on it.
+  - template: console.yaml
+    resource: ControlBundleOutboxDeadLetterQueue
+    type: AWS::SQS::Queue
+    reason: DR25 keeps the outbox's failed stream batches, trigger deliveries and async invokes apart, so their alarm names a stale Gateway head.
+# G4 worker modules: every tracked non-test Python module whose file name contains "worker".
+# tests/architecture/test_lints.py fails on a new one without an entry here.
+workers:
+  - module: apps/console/infra/temporal_validation/worker.py
+    reason: Temporal validation workers for the temporal-validation stack only; no request path waits on them.
+  - module: sdk/runtime/src/aigp/execution/durable/backends/temporal/worker.py
+    reason: The optional Temporal worker aigp of the durable-execution backend.

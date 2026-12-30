@@ -1,0 +1,40 @@
+# Deploy preflight check families (tools/deploy_preflight.py): block refuses the deploy, report only lists the
+# finding in the result's reports. A new family starts report. block needs a calibration receipt: a repo path (the
+# build path that pins the family) or a committed receipt digest (sha256:...); deploy_preflight.modes() refuses to load
+# block without one. A live calibration receipt (calibration/<family>.json,
+# live_runner.write_receipt) must verify and show 0 false positives over its evidence window (DR13).
+# block_when (edition parameter -> value) blocks a report row when the target edition matches; the receipt is
+# required only when the row blocks. Missing context (MissingContextValues) never blocks in a report family; in a
+# block family it follows the edition's IamAnalysis (hardening.toml iam_analysis): report in the demo profile, block in the production profile (R10).
+# The sha256 receipt below is the digest of the calibration test that pinned these families (removed at bd582a7e).
+families:
+  rules: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  requirements: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  role: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  simulate: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  gateway_role: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  quotas: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  # T2.4: a quota row above 80% of its limit, or a Lambda environment whose known size fits but whose values only the
+  # deploy decides could pass the limit (never guessed into a refusal). Report-only by design: past the limit is quotas.
+  quota_warnings: {mode: report}
+  lambda_concurrency: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  models: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  references: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  fixed_names: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  role_drift: {mode: block, calibration: "sha256:10d2b3c373c1e699fffcc05ae9658870f489971e228e2d12127a75f7ea73e88d"}
+  # DR13: 0 false positives over the demo receipts of 11 to 13 Nov 2026.
+  runtime_roles: {mode: block, calibration: apps/console/infra/iam-catalog/calibration/runtime_roles.json}
+  companions: {mode: block, calibration: apps/console/infra/iam-catalog/calibration/companions.json}
+  # wiring_preflight.py stages: the mode routes their findings in the stack-step and up preflight and in the
+  # post-deploy verify (block: non-zero exit naming the hop); `host.py <stage>` alone fails on any finding.
+  # Report until a live calibration run. DR13 (13 Nov 2026) found 28 false positives, now fixed: documented-paths
+  # honours boundary_by_design (DeleteGroup added), interceptor-versions treats a pin that a pending step of the
+  # plan-deploy chain repins as not applicable yet. The runtime hops have still never run (no stage stack).
+  agentcore_wiring: {mode: report}
+  # The ENFORCE gap (wiring policy-engine): targets and observed principal x action pairs with no ACTIVE, enforced
+  # permit, and a non-zero DenyDecisions{Mode=LOG_ONLY} or LogOnlyDecisionFlips. Report-only in every mode (owner,
+  # 14 Nov): a flag to read before switching, never a deploy gate. Blocking on the switch is a prod roadmap item.
+  enforce_readiness: {mode: report}
+  # Report until a live --calibrate run. DR13 (1 run) found 4 false positives, now fixed: a missing target role
+  # that a kit stage creates (host.budget_kit_roles) is not deployed yet (facts budget_backstop_skipped).
+  budget_backstop: {mode: report}

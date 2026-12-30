@@ -1,0 +1,579 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AIGP Gateway foundation (native-first): one AgentCore Gateway with CUSTOM_JWT on the shared Cognito pool, the
+  Policy engine attached, one client_id rate limit, and the AppConfig settings application the settings runner deploys.
+Parameters:
+  UserPoolId:
+    Type: String
+    AllowedPattern: "^[a-z]{2}-[a-z]+-[0-9]_[A-Za-z0-9]+$"
+  # The environment key (demo: the one key the gw-key stack makes); the engine, Gateway and logs use it.
+  PlatformEncryptionKeyArn:
+    Type: String
+    AllowedPattern: "^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[a-f0-9-]{36}$"
+  # NONE: no protocol type, the general Gateway that also takes HTTP targets (AgentCore Runtime). A Runtime
+  # target "cannot be added to MCP protocol type gateways". Updating ProtocolType is "No interruption".
+  GatewayProtocolType:
+    Type: String
+    Default: MCP
+    AllowedValues: [MCP, NONE]
+  # The one Gateway-wide MCP protocol version setting (owner decision 5). Empty sets none; the docs list no accepted
+  # strings (agentcore-facts.md 5), so read them from a live GetGateway before setting one.
+  McpSupportedVersions:
+    Type: CommaDelimitedList
+    Default: ""
+  GatewayName:
+    Type: String
+    MaxLength: 48
+    AllowedPattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+  # The Gateway family name ([gateway] name, host.py): every non-Gateway resource is named from it, so a swap-gateway
+  # (a new GatewayName) replaces only the Gateway, its rate limit and its log deliveries.
+  ResourcePrefix:
+    Type: String
+    MaxLength: 48
+    AllowedPattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+  # The active Gateway record (gateway_binding.py) the settings applier reads; the deploy tool writes it.
+  GatewayActiveParameter:
+    Type: String
+    AllowedPattern: "^/aigp/[a-z0-9-]+/gateway/active$"
+  # Gateway slots (swap-gateway): AWS::BedrockAgentCore::Gateway Name updates with no interruption, so a new name
+  # renames the same Gateway; a fresh Gateway is a second logical resource. Slot A is the logical ID "Gateway", slot B
+  # "GatewayB"; each exists while its name is set, so a rollback flips only ActiveGatewaySlot. Both are Retained, so
+  # emptying a slot's name removes it from the stack and keeps the live Gateway (aigp_deploy delete-gateway deletes it).
+  # Slot A's name is GatewayName or empty (Rules: any other value would rename it in place); host.py defaults it.
+  GatewayAName:
+    Type: String
+    MaxLength: 48
+    AllowedPattern: "^$|^[a-z0-9]+(-[a-z0-9]+)*$"
+  GatewayBName:
+    Type: String
+    Default: ""
+    MaxLength: 48
+    AllowedPattern: "^$|^[a-z0-9]+(-[a-z0-9]+)*$"
+  ActiveGatewaySlot:
+    Type: String
+    Default: A
+    AllowedValues: [A, B]
+  GatewayExecutionRoleArn:
+    Type: String
+    AllowedPattern: "^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$"
+  PolicyEngineName:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+  # The invoke scope on the aigp resource server of the identity stack (owner-run, shared-identity.yaml).
+  GatewayScope:
+    Type: String
+    AllowedPattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+  ConsoleScope:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    Description: Also accept the Console scope (Try the agent forwards the Builder's token). Empty keeps the Gateway scope alone.
+  # The clients the authorizer admits (client_id claim). Empty admits any client holding an allowed scope; Cedar
+  # (default deny, permits per client_id) is then the client gate, so a new use case changes no Gateway setting.
+  AllowedClientIds:
+    Type: CommaDelimitedList
+    Default: ""
+  # Hardening value: demo LOG_ONLY first, then ENFORCE (production/hardening.toml); the default stays production.
+  PolicyEngineMode:
+    Type: String
+    Default: ENFORCE
+    AllowedValues: [ENFORCE, LOG_ONLY]
+  # The tiny request-size interceptor (P6 T15; its stack outputs the alias ARN). Empty: no interceptor.
+  RequestInterceptorLambdaArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:lambda:[a-z0-9-]+:[0-9]{12}:function:[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)?$"
+  # The Console Lambda artifact (aigp_console_api.settings_extension, P5): the PRE_START_DEPLOYMENT extension that
+  # applies the approved Cedar policies and rate entries (restoring the previous set on failure) and the validator.
+  # Empty: no extension and no validator, so a settings deployment applies nothing.
+  SettingsCodeBucket:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+  # Read only when SettingsCodeBucket is set ("none" otherwise).
+  SettingsCodeKey:
+    Type: String
+    Default: none
+    MinLength: 1
+    MaxLength: 1024
+  SettingsCodeObjectVersion:
+    Type: String
+    Default: none
+    MinLength: 1
+    MaxLength: 1024
+  PermissionsBoundaryArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:iam::[0-9]{12}:policy/[A-Za-z0-9+=,.@_/-]+$"
+  EnableObservability:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+  # The hub control observability.policy_logs.enabled (demo.toml inputs_from hub:): the Gateway's request and policy
+  # decision logs (APPLICATION_LOGS) go to CloudWatch Logs only when it is true. Traces do not depend on it.
+  PolicyLogsEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [7, 30]
+Conditions:
+  GatewayProtocolMcp: !Equals [!Ref GatewayProtocolType, MCP]
+  HasMcpVersions: !Not [!Equals [!Join [",", !Ref McpSupportedVersions], ""]]
+  HasConsoleScope: !Not [!Equals [!Ref ConsoleScope, ""]]
+  HasAllowedClients: !Not [!Equals [!Join [",", !Ref AllowedClientIds], ""]]
+  HasRequestInterceptor: !Not [!Equals [!Ref RequestInterceptorLambdaArn, ""]]
+  HasSettingsCode: !Not [!Equals [!Ref SettingsCodeBucket, ""]]
+  HasPermissionsBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, ""]]
+  ObservabilityOn: !Equals [!Ref EnableObservability, "true"]
+  PolicyLogsOn: !And [!Condition ObservabilityOn, !Equals [!Ref PolicyLogsEnabled, "true"]]
+  SlotB: !Equals [!Ref ActiveGatewaySlot, B]
+  HasGatewayA: !Not [!Equals [!Ref GatewayAName, ""]]
+  HasGatewayB: !Not [!Equals [!Ref GatewayBName, ""]]
+Rules:
+  SlotANeverRenamed:
+    Assertions:
+      - Assert: !Or [!Equals [!Ref GatewayAName, ""], !Equals [!Ref GatewayAName, !Ref GatewayName]]
+        AssertDescription: GatewayAName is empty or GatewayName (another name would rename slot A in place)
+  ActiveSlotExists:
+    Assertions:
+      - Assert: !Or
+          - !And [!Equals [!Ref ActiveGatewaySlot, A], !Not [!Equals [!Ref GatewayAName, ""]]]
+          - !And [!Equals [!Ref ActiveGatewaySlot, B], !Not [!Equals [!Ref GatewayBName, ""]]]
+        AssertDescription: the active slot's Gateway name is set
+Resources:
+  GatewayPolicyEngine:
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Ref PolicyEngineName
+      Description: AIGP Cedar authority; default deny, no implicit tool permits.
+      EncryptionKeyArn: !Ref PlatformEncryptionKeyArn
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: policy}
+        - {Key: aigp:asset-group, Value: governance}
+  Gateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Condition: HasGatewayA
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Ref GatewayAName
+      Description: AIGP governed workload entry point.
+      AuthorizerType: CUSTOM_JWT
+      AuthorizerConfiguration:
+        CustomJWTAuthorizer:
+          DiscoveryUrl: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPoolId}/.well-known/openid-configuration"
+          # Cognito access tokens carry no aud without a resource binding: client_id and scopes, never AllowedAudience.
+          AllowedClients: !If [HasAllowedClients, !Ref AllowedClientIds, !Ref "AWS::NoValue"]
+          AllowedScopes: !If [HasConsoleScope, [!Ref GatewayScope, !Ref ConsoleScope], [!Ref GatewayScope]]
+          CustomClaims:
+            - InboundTokenClaimName: token_use
+              InboundTokenClaimValueType: STRING
+              AuthorizingClaimMatchValue:
+                ClaimMatchOperator: EQUALS
+                ClaimMatchValue: {MatchValueString: access}
+      RoleArn: !Ref GatewayExecutionRoleArn
+      ProtocolType: !If [GatewayProtocolMcp, MCP, !Ref "AWS::NoValue"]
+      ProtocolConfiguration: !If
+        - HasMcpVersions
+        - Mcp: {SupportedVersions: !Ref McpSupportedVersions}
+        - !Ref "AWS::NoValue"
+      # Set encryption at creation: the service rejects changing it on an existing Gateway.
+      KmsKeyArn: !Ref PlatformEncryptionKeyArn
+      PolicyEngineConfiguration:
+        Arn: !GetAtt GatewayPolicyEngine.PolicyEngineArn
+        Mode: !Ref PolicyEngineMode
+      InterceptorConfigurations: !If
+        - HasRequestInterceptor
+        - - InterceptionPoints: [REQUEST]
+            Interceptor: {Lambda: {Arn: !Ref RequestInterceptorLambdaArn}}
+            # The interceptor reads the client_id claim of the (already verified) bearer token.
+            InputConfiguration: {PassRequestHeaders: true}
+        - !Ref "AWS::NoValue"
+      Tags:
+        aigp:system: aigp
+        aigp:component: gateway
+        aigp:asset-group: shared
+  # Slot B: the same settings as slot A (keep the two in step); the engine stays attached to both, so the retained
+  # Gateway stays governed (its permits name the active Gateway only, so it denies by default).
+  GatewayB:
+    Type: AWS::BedrockAgentCore::Gateway
+    Condition: HasGatewayB
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Ref GatewayBName
+      Description: AIGP governed workload entry point.
+      AuthorizerType: CUSTOM_JWT
+      AuthorizerConfiguration:
+        CustomJWTAuthorizer:
+          DiscoveryUrl: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPoolId}/.well-known/openid-configuration"
+          # Cognito access tokens carry no aud without a resource binding: client_id and scopes, never AllowedAudience.
+          AllowedClients: !If [HasAllowedClients, !Ref AllowedClientIds, !Ref "AWS::NoValue"]
+          AllowedScopes: !If [HasConsoleScope, [!Ref GatewayScope, !Ref ConsoleScope], [!Ref GatewayScope]]
+          CustomClaims:
+            - InboundTokenClaimName: token_use
+              InboundTokenClaimValueType: STRING
+              AuthorizingClaimMatchValue:
+                ClaimMatchOperator: EQUALS
+                ClaimMatchValue: {MatchValueString: access}
+      RoleArn: !Ref GatewayExecutionRoleArn
+      ProtocolType: !If [GatewayProtocolMcp, MCP, !Ref "AWS::NoValue"]
+      ProtocolConfiguration: !If
+        - HasMcpVersions
+        - Mcp: {SupportedVersions: !Ref McpSupportedVersions}
+        - !Ref "AWS::NoValue"
+      # Set encryption at creation: the service rejects changing it on an existing Gateway.
+      KmsKeyArn: !Ref PlatformEncryptionKeyArn
+      PolicyEngineConfiguration:
+        Arn: !GetAtt GatewayPolicyEngine.PolicyEngineArn
+        Mode: !Ref PolicyEngineMode
+      InterceptorConfigurations: !If
+        - HasRequestInterceptor
+        - - InterceptionPoints: [REQUEST]
+            Interceptor: {Lambda: {Arn: !Ref RequestInterceptorLambdaArn}}
+            # The interceptor reads the client_id claim of the (already verified) bearer token.
+            InputConfiguration: {PassRequestHeaders: true}
+        - !Ref "AWS::NoValue"
+      Tags:
+        aigp:system: aigp
+        aigp:component: gateway
+        aigp:asset-group: shared
+  # One rate limit keyed on the token's client_id (dimension keys are create-only and unique per Gateway). The
+  # template holds only the "*" default entry at rate 0, so a client with no approved entry is throttled; the settings
+  # extension writes the per-client entries (UpdateGatewayRateLimit). A template change to Entries resets those
+  # entries: re-run the latest approved settings artifact after it. Throttling only: it fails open; Cedar authorizes.
+  ClientRateLimit:
+    Type: AWS::BedrockAgentCore::GatewayRateLimit
+    Properties:
+      GatewayIdentifier: !If [SlotB, !GetAtt GatewayB.GatewayIdentifier, !GetAtt Gateway.GatewayIdentifier]
+      RateLimitId: aigp-client-requests
+      Description: Requests per minute per client_id; per-client entries come from the approved settings artifact.
+      DimensionKeys: ["$.context.jwt.client_id"]
+      Entries:
+        - Dimensions: {"$.context.jwt.client_id": "*"}
+          Requests: [{Period: minute, Rate: 0}]
+  # Settings distribution (owner 22 Dec 16:30): each approved settings artifact is a hosted configuration version of
+  # this profile; `aigp settings run` checks its digest against the approved audit record and starts the deployment.
+  SettingsApplication:
+    Type: AWS::AppConfig::Application
+    Properties:
+      Name: !Sub "${ResourcePrefix}-settings"
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: settings}
+  SettingsEnvironment:
+    Type: AWS::AppConfig::Environment
+    Properties:
+      ApplicationId: !GetAtt SettingsApplication.ApplicationId
+      Name: live
+  SettingsProfile:
+    Type: AWS::AppConfig::ConfigurationProfile
+    Properties:
+      ApplicationId: !GetAtt SettingsApplication.ApplicationId
+      Name: settings
+      LocationUri: hosted
+      Type: AWS.Freeform
+      # Offline only (schema and digest, 15 s limit); the extension does the create-and-poll check.
+      Validators: !If
+        - HasSettingsCode
+        - - {Type: LAMBDA, Content: !GetAtt SettingsValidatorFunction.Arn}
+        - !Ref "AWS::NoValue"
+  # A1: the read-only projection of the settings in effect (written after a run succeeds; never enforcement).
+  EffectiveProfile:
+    Type: AWS::AppConfig::ConfigurationProfile
+    Properties:
+      ApplicationId: !GetAtt SettingsApplication.ApplicationId
+      Name: effective
+      LocationUri: hosted
+      Type: AWS.Freeform
+  # A3: the request-limits document (client_id -> limits) the size interceptor reads by name (limits).
+  LimitsProfile:
+    Type: AWS::AppConfig::ConfigurationProfile
+    Properties:
+      ApplicationId: !GetAtt SettingsApplication.ApplicationId
+      Name: limits
+      LocationUri: hosted
+      Type: AWS.Freeform
+  # A2: agent runtime settings and feature flags, rolled out gradually (the use case's alarms roll them back).
+  FlagsProfile:
+    Type: AWS::AppConfig::ConfigurationProfile
+    Properties:
+      ApplicationId: !GetAtt SettingsApplication.ApplicationId
+      Name: flags
+      LocationUri: hosted
+      Type: AWS.AppConfig.FeatureFlags
+  FlagsDeploymentStrategy:
+    Type: AWS::AppConfig::DeploymentStrategy
+    Properties:
+      Name: !Sub "${ResourcePrefix}-flags-gradual"
+      DeploymentDurationInMinutes: 10
+      FinalBakeTimeInMinutes: 10
+      GrowthFactor: 20
+      GrowthType: LINEAR
+      ReplicateTo: NONE
+  # All at once, no bake: the extension's own read-back decides (alarm rollback is for the A2 flags only).
+  SettingsDeploymentStrategy:
+    Type: AWS::AppConfig::DeploymentStrategy
+    Properties:
+      Name: !Sub "${ResourcePrefix}-settings-all-at-once"
+      DeploymentDurationInMinutes: 0
+      FinalBakeTimeInMinutes: 0
+      GrowthFactor: 100
+      GrowthType: LINEAR
+      ReplicateTo: NONE
+  # PRE_START_DEPLOYMENT is synchronous and gets the content; an error blocks the deployment (ON_* action points are
+  # asynchronous and cannot). AppConfig invokes the function through its resource policy below, so no extra role.
+  SettingsExtension:
+    Type: AWS::AppConfig::Extension
+    Condition: HasSettingsCode
+    Properties:
+      Name: !Sub "${ResourcePrefix}-settings-apply"
+      Description: Applies the approved Cedar policies and rate entries; fails the deployment unless all read back ACTIVE.
+      Actions:
+        PRE_START_DEPLOYMENT:
+          - Name: apply-native-settings
+            Uri: !GetAtt SettingsExtensionFunction.Arn
+      Parameters:
+        PolicyEngineId: {Required: true}
+        GatewayIdentifier: {Required: true}
+        RateLimitId: {Required: true}
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: settings}
+  SettingsExtensionAssociation:
+    Type: AWS::AppConfig::ExtensionAssociation
+    Condition: HasSettingsCode
+    Properties:
+      ExtensionIdentifier: !GetAtt SettingsExtension.Arn
+      # The settings profile only: the effective projection (A1) and the agent flags (A2) deploy in the same
+      # environment and are not settings artifacts, so an application-wide association refused them (live, W5c).
+      ResourceIdentifier: !Sub
+        - "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${ApplicationId}/configurationprofile/${ProfileId}"
+        - ApplicationId: !GetAtt SettingsApplication.ApplicationId
+          ProfileId: !GetAtt SettingsProfile.ConfigurationProfileId
+      Parameters:
+        PolicyEngineId: !GetAtt GatewayPolicyEngine.PolicyEngineId
+        GatewayIdentifier: !If [SlotB, !GetAtt GatewayB.GatewayIdentifier, !GetAtt Gateway.GatewayIdentifier]
+        RateLimitId: aigp-client-requests
+  SettingsExtensionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasSettingsCode
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SettingsExtensionFunction
+      Principal: appconfig.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+  SettingsExtensionLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasSettingsCode
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ResourcePrefix}-settings-apply"
+      RetentionInDays: !Ref LogRetentionDays
+      KmsKeyId: !Ref PlatformEncryptionKeyArn
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: settings}
+  SettingsValidatorLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasSettingsCode
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ResourcePrefix}-settings-validate"
+      RetentionInDays: !Ref LogRetentionDays
+      KmsKeyId: !Ref PlatformEncryptionKeyArn
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: settings}
+  SettingsExtensionRole:
+    Type: AWS::IAM::Role
+    Condition: HasSettingsCode
+    Properties:
+      PermissionsBoundary: !If [HasPermissionsBoundary, !Ref PermissionsBoundaryArn, !Ref "AWS::NoValue"]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SettingsApply
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: settings}
+  SettingsValidatorRole:
+    Type: AWS::IAM::Role
+    Condition: HasSettingsCode
+    Properties:
+      PermissionsBoundary: !If [HasPermissionsBoundary, !Ref PermissionsBoundaryArn, !Ref "AWS::NoValue"]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SettingsValidate
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: settings}
+  SettingsExtensionFunction:
+    Type: AWS::Lambda::Function
+    Condition: HasSettingsCode
+    DependsOn: SettingsExtensionLog
+    Properties:
+      FunctionName: !Sub "${ResourcePrefix}-settings-apply"
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: aigp_console_api.settings_extension.extension_handler
+      Role: !GetAtt SettingsExtensionRole.Arn
+      Code: {S3Bucket: !Ref SettingsCodeBucket, S3Key: !Ref SettingsCodeKey, S3ObjectVersion: !Ref SettingsCodeObjectVersion}
+      # Apply, then poll every policy to ACTIVE (5 TPS policy APIs) and the rate limit; restore on failure.
+      Timeout: 600
+      MemorySize: 512
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          AIGP_CONSOLE_AUTH_MODE: oidc  # every function packaging aigp_console_api (check_cfn A1)
+          # settings_extension.engine_and_gateway: the engine and Gateway from the active record (gateway_binding.py).
+          AIGP_GATEWAY_ACTIVE_PARAMETER: !Ref GatewayActiveParameter
+          AIGP_POLICY_ENGINE_MODE: !Ref PolicyEngineMode
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: settings}
+  SettingsValidatorFunction:
+    Type: AWS::Lambda::Function
+    Condition: HasSettingsCode
+    DependsOn: SettingsValidatorLog
+    Properties:
+      FunctionName: !Sub "${ResourcePrefix}-settings-validate"
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: aigp_console_api.settings_extension.validate_handler
+      Role: !GetAtt SettingsValidatorRole.Arn
+      Code: {S3Bucket: !Ref SettingsCodeBucket, S3Key: !Ref SettingsCodeKey, S3ObjectVersion: !Ref SettingsCodeObjectVersion}
+      Timeout: 15  # the AppConfig Lambda validator limit, start-up included
+      MemorySize: 256
+      Environment:
+        Variables:
+          AIGP_CONSOLE_AUTH_MODE: oidc
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: settings}
+  SettingsValidatorInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasSettingsCode
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SettingsValidatorFunction
+      Principal: appconfig.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+  # Native Gateway log and trace delivery (AgentCore observability, CloudWatch Logs vended delivery).
+  GatewayLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: ObservabilityOn
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: !Sub ["/aws/vendedlogs/bedrock-agentcore/gateway/APPLICATION_LOGS/${Active}", {Active: !If [SlotB, !Ref GatewayBName, !Ref GatewayName]}]
+      RetentionInDays: !Ref LogRetentionDays
+      KmsKeyId: !Ref PlatformEncryptionKeyArn
+      # Masks PII in prompts and tool arguments with managed identifiers; the audit finds, the deidentify masks.
+      DataProtectionPolicy:
+        Name: aigp-gateway-log-masking
+        Version: "2021-06-01"
+        Statement:
+          - Sid: audit
+            DataIdentifier:
+              - arn:aws:dataprotection::aws:data-identifier/EmailAddress
+              - arn:aws:dataprotection::aws:data-identifier/Name
+              - arn:aws:dataprotection::aws:data-identifier/Address
+            Operation: {Audit: {FindingsDestination: {}}}
+          - Sid: mask
+            DataIdentifier:
+              - arn:aws:dataprotection::aws:data-identifier/EmailAddress
+              - arn:aws:dataprotection::aws:data-identifier/Name
+              - arn:aws:dataprotection::aws:data-identifier/Address
+            Operation: {Deidentify: {MaskConfig: {}}}
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: observability}
+        - {Key: aigp:asset-group, Value: shared}
+  GatewayLogSource:
+    Type: AWS::Logs::DeliverySource
+    Condition: PolicyLogsOn
+    Properties:
+      Name: !Sub ["${Active}-logs", {Active: !If [SlotB, !Ref GatewayBName, !Ref GatewayName]}]
+      LogType: APPLICATION_LOGS
+      ResourceArn: !If [SlotB, !GetAtt GatewayB.GatewayArn, !GetAtt Gateway.GatewayArn]
+  GatewayTraceSource:
+    Type: AWS::Logs::DeliverySource
+    Condition: ObservabilityOn
+    Properties:
+      Name: !Sub ["${Active}-traces", {Active: !If [SlotB, !Ref GatewayBName, !Ref GatewayName]}]
+      LogType: TRACES
+      ResourceArn: !If [SlotB, !GetAtt GatewayB.GatewayArn, !GetAtt Gateway.GatewayArn]
+  GatewayLogDestination:
+    Type: AWS::Logs::DeliveryDestination
+    Condition: PolicyLogsOn
+    Properties:
+      Name: !Sub ["${Active}-logs", {Active: !If [SlotB, !Ref GatewayBName, !Ref GatewayName]}]
+      DestinationResourceArn: !GetAtt GatewayLogGroup.Arn
+  GatewayTraceDestination:
+    Type: AWS::Logs::DeliveryDestination
+    Condition: ObservabilityOn
+    Properties:
+      Name: !Sub ["${Active}-traces", {Active: !If [SlotB, !Ref GatewayBName, !Ref GatewayName]}]
+      DeliveryDestinationType: XRAY
+  GatewayLogDelivery:
+    Type: AWS::Logs::Delivery
+    Condition: PolicyLogsOn
+    Properties:
+      DeliverySourceName: !Ref GatewayLogSource
+      DeliveryDestinationArn: !GetAtt GatewayLogDestination.Arn
+  GatewayTraceDelivery:
+    Type: AWS::Logs::Delivery
+    Condition: ObservabilityOn
+    Properties:
+      DeliverySourceName: !Ref GatewayTraceSource
+      DeliveryDestinationArn: !GetAtt GatewayTraceDestination.Arn
+Outputs:
+  PolicyEngineId:
+    Value: !GetAtt GatewayPolicyEngine.PolicyEngineId
+  PolicyEngineArn:
+    Value: !GetAtt GatewayPolicyEngine.PolicyEngineArn
+  # The engine's key, so a Console pass reads the engine and its key from this one stack (both or neither).
+  PlatformEncryptionKeyArn:
+    Value: !Ref PlatformEncryptionKeyArn
+  GatewayArn:
+    Value: !If [SlotB, !GetAtt GatewayB.GatewayArn, !GetAtt Gateway.GatewayArn]
+  GatewayId:
+    Value: !If [SlotB, !GetAtt GatewayB.GatewayIdentifier, !GetAtt Gateway.GatewayIdentifier]
+  GatewayUrl:
+    Value: !If [SlotB, !GetAtt GatewayB.GatewayUrl, !GetAtt Gateway.GatewayUrl]
+  GatewayRateLimitId:
+    Value: aigp-client-requests
+  SettingsApplicationId:
+    Value: !GetAtt SettingsApplication.ApplicationId
+  SettingsEnvironmentId:
+    Value: !GetAtt SettingsEnvironment.EnvironmentId
+  SettingsProfileId:
+    Value: !GetAtt SettingsProfile.ConfigurationProfileId
+  SettingsDeploymentStrategyId:
+    Value: !Ref SettingsDeploymentStrategy
+  # AIGP_SETTINGS_APPCONFIG for the Console (settings_runner.KEYS), one JSON object.
+  SettingsAppConfig:
+    Value: !Sub
+      - '{"account":"${AWS::AccountId}","application_id":"${App}","environment_id":"${Env}","settings_profile_id":"${Settings}","settings_strategy_id":"${SettingsDeploymentStrategy}","effective_profile_id":"${Effective}","flags_profile_id":"${Flags}","flags_strategy_id":"${FlagsDeploymentStrategy}","limits_profile_id":"${Limits}"}'
+      - App: !GetAtt SettingsApplication.ApplicationId
+        Env: !GetAtt SettingsEnvironment.EnvironmentId
+        Settings: !GetAtt SettingsProfile.ConfigurationProfileId
+        Effective: !GetAtt EffectiveProfile.ConfigurationProfileId
+        Flags: !GetAtt FlagsProfile.ConfigurationProfileId
+        Limits: !GetAtt LimitsProfile.ConfigurationProfileId
+  GatewayLogGroupName:
+    Condition: ObservabilityOn
+    Value: !Ref GatewayLogGroup

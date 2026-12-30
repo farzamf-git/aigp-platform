@@ -1,0 +1,50 @@
+{
+ "schema": "aigp-assistant.eval-set.v1",
+ "source": "onboarding-agent evals/eval-set.json (the five whose documents are kept apply to the AIGP docs pack)",
+ "pass_bar": {
+  "cite_expected": 5,
+  "fact_match": 4
+ },
+ "items": [
+  {
+   "id": "q05",
+   "question": "What is the package name of the AIGP Testing SDK?",
+   "expected_doc_ids": [
+    "sdk-testing"
+   ],
+   "expected_fact": "aigp-testing"
+  },
+  {
+   "id": "q06",
+   "question": "Which Delivery SDK class coordinates governed CD promotion?",
+   "expected_doc_ids": [
+    "sdk-delivery"
+   ],
+   "expected_fact": "PromotionCoordinator"
+  },
+  {
+   "id": "q07",
+   "question": "Which Runtime SDK class hosts an agent on AgentCore Runtime?",
+   "expected_doc_ids": [
+    "sdk-runtime"
+   ],
+   "expected_fact": "AgentCoreRuntimeHost"
+  },
+  {
+   "id": "q09",
+   "question": "Which environment variable runs the full tests once without switching modes?",
+   "expected_doc_ids": [
+    "contributing"
+   ],
+   "expected_fact": "AIGP_FULL_TESTS"
+  },
+  {
+   "id": "q10",
+   "question": "Which file turns demo mode on or off?",
+   "expected_doc_ids": [
+    "readme"
+   ],
+   "expected_fact": "production/hardening.toml"
+  }
+ ]
+}

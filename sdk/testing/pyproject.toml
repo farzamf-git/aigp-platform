@@ -1,0 +1,31 @@
+[project]
+name = "aigp-testing"
+version = "3.1.0"
+description = "Local-first certification, evidence, and live-probe SDK for AIGP"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+  "aigp-runtime==3.1.0",
+  "aigp-delivery==3.1.0",
+  "pydantic==2.13.5",
+]
+
+[tool.uv.sources]
+aigp-runtime = { workspace = true }
+aigp-delivery = { workspace = true }
+
+[project.scripts]
+aigp-platform-test = "aigp_testing.cli:main"
+agentic-aigp-release = "aigp_testing.publication.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aigp_testing"]

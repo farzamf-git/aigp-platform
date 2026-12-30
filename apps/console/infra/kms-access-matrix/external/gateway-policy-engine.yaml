@@ -1,0 +1,40 @@
+# KMS access matrix (plan F1.1): one file per CMK. Rows added by CTL-5 (error F1.4).
+key: PlatformEncryptionKey
+template: apps/console/infra/templates/shared-services.yaml (parameter PlatformEncryptionKeyArn, set on GatewayPolicyEngine)
+alias: none (passed by ARN; the engine key is immutable once the engine exists)
+key_spec: SYMMETRIC_DEFAULT
+key_usage: ENCRYPT_DECRYPT
+rotation: owned by the key's stack (outside CTL-5)
+rows:
+  - principal: ConsoleApiRole
+    role_sid: EncryptExactPolicyEngineContext
+    path_kind: iam-policy GatewayPolicyPublisherPolicy (console.yaml, condition HasGatewayPolicyEngine)
+    operations: [kms:Decrypt, kms:GenerateDataKey]
+    encryption_context_keys: ["aws:bedrock-agentcore-policy:policy-engine-arn"]
+    evidence: "pending: owner-approved live batch (CTL-5 demo, CloudTrail Decrypt or GenerateDataKey on CreatePolicy; the exact operations and whether the key policy delegates to IAM are unverified)"
+  # KMS-4: catalog lookups (catalog_lookups.py) describe only this key; was DescribeKey on key/*.
+  - principal: ConsoleApiRole
+    role_sid: CatalogKeyLookups
+    path_kind: iam-policy CatalogKeyLookupPolicy Sid CatalogKeyLookups (console.yaml, condition HasPlatformKey)
+    operations: [kms:DescribeKey]
+    encryption_context_keys: []
+    evidence: "pending live check (demo control bundle activate naming PlatformEncryptionKeyArn, CloudTrail DescribeKey by ConsoleApiRole)"
+  # 3.I: the automatic pause writes its forbid on the engine as the trigger role (AutomaticPauseRole).
+  - principal: AutomaticPauseRole
+    role_sid: EncryptExactPolicyEngineContext
+    path_kind: iam-policy AutomaticPauseRole AutomaticPause (console.yaml, condition HasGatewayPolicyEngine)
+    operations: [kms:Decrypt, kms:GenerateDataKey]
+    encryption_context_keys: ["aws:bedrock-agentcore-policy:policy-engine-arn"]
+    evidence: "pending live check (wave 5 automatic pause forbid, CloudTrail Decrypt or GenerateDataKey by the AutomaticPauseRole)"
+  - principal: GatewayExecutionRole
+    path_kind: iam-policy ReadExactPolicyEngineEncryptionContext (shared-gateway-execution-role.yaml)
+    operations: [kms:Decrypt]
+    encryption_context_keys: ["aws:bedrock-agentcore-policy:policy-engine-arn"]
+    evidence: existing row owner EXE-2; listed here so the engine key has one matrix file
+  # P4: the settings extension applies the approved Cedar policies on the engine (PRE_START_DEPLOYMENT).
+  - principal: SettingsExtensionRole
+    role_sid: EncryptExactPolicyEngineContext
+    path_kind: iam-policy SettingsExtensionRole SettingsApply (shared-services.yaml, condition HasSettingsCode)
+    operations: [kms:Decrypt, kms:GenerateDataKey]
+    encryption_context_keys: ["aws:bedrock-agentcore-policy:policy-engine-arn"]
+    evidence: "pending live check (W5 first settings run, CloudTrail Decrypt or GenerateDataKey by the SettingsExtensionRole)"

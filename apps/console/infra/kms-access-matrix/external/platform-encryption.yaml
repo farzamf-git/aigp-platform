@@ -1,0 +1,50 @@
+# KMS access matrix (plan F1.1) for a key created outside apps/console/infra/templates (passed in as a
+# parameter), so it lives under external/ with identity-policy rows only. The rows mirror the Gateway execution role's
+# KMS statements (one stage: every row is bound to the <GatewayName>-* or <PolicyEngineName>-* prefix);
+# test_shared_gateway_kms.py renders the role and fails if a row and a statement differ.
+key: PlatformEncryptionKey
+template: apps/console/infra/templates/shared-gateway-execution-role.yaml
+parameter: PlatformEncryptionKeyArn (the environment key; the Gateway KmsKeyArn is set at create and never updated, F1.2)
+rows:
+  - sid: ReadPolicyEngineEncryptionContext
+    principal: GatewayExecutionRole
+    path_kind: iam-policy (direct role, GetPolicyEngine caller-context Decrypt, engine name prefix)
+    operations: [kms:Decrypt]
+    encryption_context_keys: [aws:bedrock-agentcore-policy:policy-engine-arn]
+    evidence: pending live check (W5 deploy, CloudTrail encryption context)
+  - sid: DescribeGatewayKey
+    principal: GatewayExecutionRole
+    path_kind: iam-policy (kms:ViaService bedrock-agentcore)
+    operations: [kms:DescribeKey]
+    encryption_context_keys: []
+    evidence: pending live check (W5 deploy, CloudTrail encryption context)
+  - sid: GatewayEncryptionContext
+    principal: GatewayExecutionRole
+    path_kind: iam-policy (kms:ViaService bedrock-agentcore, Gateway name prefix)
+    operations: [kms:Decrypt, kms:GenerateDataKey]
+    encryption_context_keys: [aws:bedrock-agentcore-gateway:arn]
+    evidence: pending live check (W5 deploy, CloudTrail encryption context)
+  - sid: GatewayConstrainedGrant
+    principal: GatewayExecutionRole
+    path_kind: iam-policy (EncryptionContextSubset grant, Gateway name prefix)
+    operations: [kms:CreateGrant]
+    encryption_context_keys: [aws:bedrock-agentcore-gateway:arn]
+    evidence: pending live check (W5 deploy, CloudTrail encryption context)
+  - sid: ObservedGatewayEncryptionContext
+    principal: GatewayExecutionRole
+    path_kind: iam-policy (direct role context observed at creation, Gateway name prefix)
+    operations: [kms:Decrypt, kms:GenerateDataKey]
+    encryption_context_keys: [accountId, gatewayId]
+    evidence: pending live check (W5 deploy, CloudTrail encryption context)
+  - sid: ObservedTargetEncryptionContext
+    principal: GatewayExecutionRole
+    path_kind: iam-policy (direct role target metadata context, Gateway name prefix)
+    operations: [kms:Decrypt, kms:GenerateDataKey]
+    encryption_context_keys: [aws:bedrock-agentcore-gateway:arn]
+    evidence: pending live check (W5 deploy, CloudTrail encryption context)
+  - sid: GatewayLogDeliveryDataKey
+    principal: GatewayExecutionRole
+    path_kind: iam-policy (direct role session gateway-ih, vended log payload data key)
+    operations: [kms:GenerateDataKey]
+    encryption_context_keys: [SourceArn, SourceAccount]
+    evidence: CloudTrail 29 Dec 14:07 to 14:56 (+08), gateway-ih GenerateDataKey AccessDenied with this context

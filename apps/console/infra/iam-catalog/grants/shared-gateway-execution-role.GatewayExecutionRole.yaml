@@ -1,0 +1,172 @@
+# GatewayExecutionRole grants (shared-gateway-execution-role.yaml), rendered by tools/iam_render.py when host.py plans the
+# stack. Owners as in console.ConsoleApiRole.yaml: actions from the IAM catalog, Sid, Resource, Condition and If here.
+# Trust policy, boundary and explicit denies stay in the template. One stage: every Gateway resource is named by the
+# <GatewayName>* prefix the trust policy also uses (the Gateway ID is the name plus a generated suffix).
+role: shared-gateway-execution-role.GatewayExecutionRole
+policies:
+  reviewed-gateway-execution:
+    - Sid: ReadEngine
+      Requirement: aigp.policies.evaluate
+      Action: [bedrock-agentcore:GetPolicyEngine]
+      Resource: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:policy-engine/${PolicyEngineName}*"
+    - Sid: EvaluateEngineAndGateway
+      Requirement: aigp.policies.evaluate
+      Action: [bedrock-agentcore:AuthorizeAction, bedrock-agentcore:PartiallyAuthorizeActions]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:policy-engine/${PolicyEngineName}*"
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${GatewayName}*"
+    - Sid: DescribeGatewayKey
+      Requirement: aigp.config.kms-use
+      Action: [kms:DescribeKey]
+      Resource: !Ref PlatformEncryptionKeyArn
+      Condition:
+        StringEquals: {"kms:ViaService": !Sub "bedrock-agentcore.${AWS::Region}.amazonaws.com"}
+    - Sid: GatewayEncryptionContext
+      Requirement: aigp.config.kms-use
+      Action: [kms:Decrypt, kms:GenerateDataKey]
+      Resource: !Ref PlatformEncryptionKeyArn
+      Condition:
+        StringEquals:
+          kms:ViaService: !Sub "bedrock-agentcore.${AWS::Region}.amazonaws.com"
+        StringLike:
+          kms:EncryptionContext:aws:bedrock-agentcore-gateway:arn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${GatewayName}*"
+    - Sid: GatewayConstrainedGrant
+      Requirement: aigp.gateway.kms-grant
+      Action: [kms:CreateGrant]
+      Resource: !Ref PlatformEncryptionKeyArn
+      Condition:
+        StringEquals:
+          kms:ViaService: !Sub "bedrock-agentcore.${AWS::Region}.amazonaws.com"
+          kms:GrantConstraintType: EncryptionContextSubset
+        StringLike:
+          kms:EncryptionContext:aws:bedrock-agentcore-gateway:arn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${GatewayName}*"
+        ForAllValues:StringEquals: {"kms:GrantOperations": [Decrypt, GenerateDataKey]}
+        "Null": {"kms:GrantOperations": "false"}
+    # GetPolicyEngine validates its key with caller-context Decrypt; service grants alone do not satisfy it.
+    - Sid: ReadPolicyEngineEncryptionContext
+      Requirement: aigp.config.kms-use
+      Action: [kms:Decrypt]
+      Resource: !Ref PlatformEncryptionKeyArn
+      Condition:
+        StringLike:
+          kms:EncryptionContext:aws:bedrock-agentcore-policy:policy-engine-arn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:policy-engine/${PolicyEngineName}*"
+    # Native CloudTrail showed this direct role context at Gateway creation (accountId and gatewayId).
+    - Sid: ObservedGatewayEncryptionContext
+      Requirement: aigp.config.kms-use
+      Action: [kms:Decrypt, kms:GenerateDataKey]
+      Resource: !Ref PlatformEncryptionKeyArn
+      Condition:
+        StringEquals:
+          aws:PrincipalAccount: !Ref AWS::AccountId
+          kms:EncryptionContext:accountId: !Ref AWS::AccountId
+        StringLike:
+          kms:EncryptionContext:gatewayId: !Sub "${GatewayName}*"
+    # Target metadata encryption uses the Gateway ARN context through this direct role session (no kms:ViaService).
+    - Sid: ObservedTargetEncryptionContext
+      Requirement: aigp.config.kms-use
+      Action: [kms:Decrypt, kms:GenerateDataKey]
+      Resource: !Ref PlatformEncryptionKeyArn
+      Condition:
+        StringEquals:
+          aws:PrincipalAccount: !Ref AWS::AccountId
+        StringLike:
+          kms:EncryptionContext:aws:bedrock-agentcore-gateway:arn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${GatewayName}*"
+    # Vended Gateway logs (APPLICATION_LOGS): on each request the Gateway (session gateway-ih, no kms:ViaService) makes
+    # the log payload's data key with the CloudWatch Logs source context; denied, no log is delivered (CloudTrail, 29 Dec).
+    - Sid: GatewayLogDeliveryDataKey
+      Requirement: aigp.config.kms-use
+      Action: [kms:GenerateDataKey]
+      Resource: !Ref PlatformEncryptionKeyArn
+      Condition:
+        StringEquals:
+          aws:PrincipalAccount: !Ref AWS::AccountId
+          kms:EncryptionContext:SourceAccount: !Ref AWS::AccountId
+          kms:EncryptionContext:SourceArn: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:*"
+    - If: HasRequestInterceptor
+      Sid: OnlyRequestInterceptor
+      Requirement: aigp.gateway.target-lambda-invoke
+      Action: [lambda:InvokeFunction]
+      Resource: !Sub "${RequestInterceptorLambdaArn}:*"
+    # Gateway inference targets sign Bedrock calls with this role (GATEWAY_IAM_ROLE): only the catalog's
+    # application profiles (by tag), and foundation models only through one of them.
+    - Sid: OnlyCatalogProfiles
+      Requirement: aigp.gateway.target-model-invoke
+      Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+      Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:application-inference-profile/*"
+      Condition:
+        StringEquals: {"aws:ResourceTag/aigp:component": model-route}
+    - Sid: CatalogDestinationsThroughProfiles
+      Requirement: aigp.gateway.target-model-invoke
+      Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/*"
+        - !Sub "arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/*"
+      Condition:
+        ArnLike: {"bedrock:InferenceProfileArn": !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:application-inference-profile/*"}
+    # A Bedrock Runtime target discovers its models from the Bedrock catalog; List APIs take no resource ARN.
+    - Sid: InferenceTargetModelDiscovery
+      Requirement: aigp.gateway.target-model-discovery
+      Action: [bedrock:ListFoundationModels, bedrock:ListInferenceProfiles, bedrock:ListProvisionedModelThroughputs,
+               bedrock:ListCustomModelDeployments, bedrock:ListImportedModels, bedrock:ListMarketplaceModelEndpoints,
+               bedrock:ListPromptRouters]
+      Resource: "*"
+    # Gateway Lambda targets invoke their function as this role: tool functions by tag (Cedar decides who calls).
+    - Sid: OnlyToolFunctions
+      Requirement: aigp.gateway.targets
+      Action: [lambda:InvokeFunction]
+      Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*"
+      Condition:
+        StringEquals: {"aws:ResourceTag/aigp:component": tool}
+    # Targets with GATEWAY_IAM_ROLE outbound auth need InvokeGateway on this Gateway (gateway-outbound-auth.html).
+    - Sid: IamOutboundGateway
+      Requirement: aigp.gateway.invoke
+      Action: [bedrock-agentcore:InvokeGateway]
+      Resource: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${GatewayName}*"
+    # AgentCore Runtime targets with OAUTH CLIENT_CREDENTIALS: the Gateway's workload token, the provider's token and
+    # that provider's Token Vault secret.
+    - If: RuntimeTargetOauth
+      Sid: RuntimeTargetWorkloadToken
+      Requirement: aigp.gateway.target-oauth-outbound
+      Action: [bedrock-agentcore:GetWorkloadAccessToken]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default"
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default/workload-identity/${GatewayName}*"
+    - If: RuntimeTargetOauth
+      Sid: RuntimeTargetOauthToken
+      Requirement: aigp.gateway.target-oauth-outbound
+      Action: [bedrock-agentcore:GetResourceOauth2Token]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:token-vault/default"
+        - !Ref RuntimeTargetCredentialProviderArn
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default"
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default/workload-identity/${GatewayName}*"
+    - If: RuntimeTargetOauth
+      Sid: RuntimeTargetOauthSecret
+      Requirement: aigp.gateway.target-oauth-outbound
+      Action: [secretsmanager:GetSecretValue]
+      Resource: !Sub
+        - "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:bedrock-agentcore-identity!default/oauth2/${Provider}-*"
+        - Provider: !Select [3, !Split ["/", !Ref RuntimeTargetCredentialProviderArn]]
+    # Temporal policy: the Gateway mints a workload access token for the policy session (policy-permissions.html).
+    - Sid: PolicySessionWorkloadIdentity
+      Requirement: aigp.gateway.temporal-policy-session
+      Action: [bedrock-agentcore:GetWorkloadAccessToken]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default"
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default/workload-identity/${GatewayName}*"
+    # Guardrails in policy: the engine calls the guardrail checks with FAS credentials of this role
+    # (policy-guardrails-in-policies.html "Permissions"); the action has no resource type.
+    - Sid: PolicyGuardrailChecks
+      Requirement: app.execution.gateway-guardrail-checks
+      Action: [bedrock:InvokeGuardrailChecks]
+      Resource: "*"
+    # Policy guardrail conditions on a use case's encrypted Bedrock Guardrail (the role runs them, FAS): the Guardrail
+    # and its key, only through Bedrock, every use-case key by its tags (the matrix row owns operations and conditions).
+    - Sid: ApplyUseCaseGuardrails
+      Requirement: aigp.guardrails.apply
+      Action: bedrock:ApplyGuardrail
+      Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/*"
+    - Sid: GuardrailKeys
+      Requirement: aigp.guardrails.kms-decrypt
+      KeyRow: use-case-key.UseCaseKey
+      Resource: !Sub "arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*"

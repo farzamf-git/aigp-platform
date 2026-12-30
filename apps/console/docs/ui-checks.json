@@ -1,0 +1,315 @@
+{
+  "description": "Distinct visible Console inputs, outputs and state transitions. Browser tests annotate the corresponding IDs; hosted and deterministic evidence are reported separately.",
+  "checks": [
+    {
+      "id": "authentication-01",
+      "area": "authentication",
+      "control_or_output": "Sign in"
+    },
+    {
+      "id": "authentication-02",
+      "area": "authentication",
+      "control_or_output": "username"
+    },
+    {
+      "id": "authentication-03",
+      "area": "authentication",
+      "control_or_output": "password"
+    },
+    {
+      "id": "authentication-04",
+      "area": "authentication",
+      "control_or_output": "submit sign-in"
+    },
+    {
+      "id": "authentication-05",
+      "area": "authentication",
+      "control_or_output": "wrong password"
+    },
+    {
+      "id": "authentication-06",
+      "area": "authentication",
+      "control_or_output": "forgot-password navigation"
+    },
+    {
+      "id": "authentication-07",
+      "area": "authentication",
+      "control_or_output": "callback return path"
+    },
+    {
+      "id": "authentication-08",
+      "area": "authentication",
+      "control_or_output": "refresh expired access token"
+    },
+    {
+      "id": "authentication-09",
+      "area": "authentication",
+      "control_or_output": "unusable refresh token"
+    },
+    {
+      "id": "authentication-10",
+      "area": "authentication",
+      "control_or_output": "logout"
+    },
+    {
+      "id": "authentication-11",
+      "area": "authentication",
+      "control_or_output": "configuration retry"
+    },
+    {
+      "id": "shell-01",
+      "area": "shell",
+      "control_or_output": "AIGP home link"
+    },
+    {
+      "id": "shell-02",
+      "area": "shell",
+      "control_or_output": "Console home link"
+    },
+    {
+      "id": "shell-03",
+      "area": "shell",
+      "control_or_output": "Overview navigation"
+    },
+    {
+      "id": "shell-04",
+      "area": "shell",
+      "control_or_output": "Control navigation"
+    },
+    {
+      "id": "shell-05",
+      "area": "shell",
+      "control_or_output": "Build navigation"
+    },
+    {
+      "id": "shell-06",
+      "area": "shell",
+      "control_or_output": "Execute navigation"
+    },
+    {
+      "id": "shell-07",
+      "area": "shell",
+      "control_or_output": "Releases navigation"
+    },
+    {
+      "id": "shell-08",
+      "area": "shell",
+      "control_or_output": "breadcrumb navigation"
+    },
+    {
+      "id": "shell-09",
+      "area": "shell",
+      "control_or_output": "SDK release link"
+    },
+    {
+      "id": "shell-10",
+      "area": "shell",
+      "control_or_output": "user menu"
+    },
+    {
+      "id": "shell-11",
+      "area": "shell",
+      "control_or_output": "authorized scope selector"
+    },
+    {
+      "id": "shell-12",
+      "area": "shell",
+      "control_or_output": "scope persistence"
+    },
+    {
+      "id": "shell-13",
+      "area": "shell",
+      "control_or_output": "mobile navigation"
+    },
+    {
+      "id": "shell-14",
+      "area": "shell",
+      "control_or_output": "mobile utilities"
+    },
+    {
+      "id": "shell-15",
+      "area": "shell",
+      "control_or_output": "unknown route recovery"
+    },
+    {
+      "id": "overview-05",
+      "area": "overview",
+      "control_or_output": "job timeline expansion"
+    },
+    {
+      "id": "overview-06",
+      "area": "overview",
+      "control_or_output": "verification evidence expansion"
+    },
+    {
+      "id": "releases-01",
+      "area": "releases",
+      "control_or_output": "release list"
+    },
+    {
+      "id": "releases-02",
+      "area": "releases",
+      "control_or_output": "package/version output"
+    },
+    {
+      "id": "releases-03",
+      "area": "releases",
+      "control_or_output": "source revision"
+    },
+    {
+      "id": "releases-04",
+      "area": "releases",
+      "control_or_output": "signature reference"
+    },
+    {
+      "id": "releases-05",
+      "area": "releases",
+      "control_or_output": "install command"
+    },
+    {
+      "id": "releases-06",
+      "area": "releases",
+      "control_or_output": "registry reference"
+    },
+    {
+      "id": "releases-07",
+      "area": "releases",
+      "control_or_output": "empty release list"
+    },
+    {
+      "id": "cross-cutting-01",
+      "area": "cross-cutting",
+      "control_or_output": "403 action denial"
+    },
+    {
+      "id": "cross-cutting-02",
+      "area": "cross-cutting",
+      "control_or_output": "cross-scope denial"
+    },
+    {
+      "id": "cross-cutting-03",
+      "area": "cross-cutting",
+      "control_or_output": "server 422 errors"
+    },
+    {
+      "id": "cross-cutting-04",
+      "area": "cross-cutting",
+      "control_or_output": "server 409 conflict"
+    },
+    {
+      "id": "cross-cutting-05",
+      "area": "cross-cutting",
+      "control_or_output": "500 failure and retry"
+    },
+    {
+      "id": "cross-cutting-06",
+      "area": "cross-cutting",
+      "control_or_output": "network failure"
+    },
+    {
+      "id": "cross-cutting-07",
+      "area": "cross-cutting",
+      "control_or_output": "loading state"
+    },
+    {
+      "id": "cross-cutting-08",
+      "area": "cross-cutting",
+      "control_or_output": "empty state"
+    },
+    {
+      "id": "cross-cutting-09",
+      "area": "cross-cutting",
+      "control_or_output": "literal special-character rendering"
+    },
+    {
+      "id": "cross-cutting-10",
+      "area": "cross-cutting",
+      "control_or_output": "desktop accessibility"
+    },
+    {
+      "id": "cross-cutting-11",
+      "area": "cross-cutting",
+      "control_or_output": "mobile accessibility"
+    },
+    {
+      "id": "cross-cutting-12",
+      "area": "cross-cutting",
+      "control_or_output": "keyboard navigation"
+    },
+    {
+      "id": "cross-cutting-13",
+      "area": "cross-cutting",
+      "control_or_output": "320px layout"
+    },
+    {
+      "id": "cross-cutting-14",
+      "area": "cross-cutting",
+      "control_or_output": "tablet layout"
+    },
+    {
+      "id": "cross-cutting-15",
+      "area": "cross-cutting",
+      "control_or_output": "200 percent text scaling"
+    },
+    {
+      "id": "cross-cutting-16",
+      "area": "cross-cutting",
+      "control_or_output": "clock-based health expiry"
+    },
+    {
+      "id": "cross-cutting-17",
+      "area": "cross-cutting",
+      "control_or_output": "scope-aware action grants"
+    },
+    {
+      "id": "native-01",
+      "area": "native",
+      "control_or_output": "approved settings artifact unavailable with its lane reason"
+    },
+    {
+      "id": "native-02",
+      "area": "native",
+      "control_or_output": "native Check it's live rows, UNKNOWN counts as a failure"
+    },
+    {
+      "id": "native-03",
+      "area": "native",
+      "control_or_output": "both approved digests (settings artifact and CloudFormation template)"
+    },
+    {
+      "id": "native-04",
+      "area": "native",
+      "control_or_output": "pause pending until the Cedar forbid reads back ACTIVE"
+    },
+    {
+      "id": "native-05",
+      "area": "native",
+      "control_or_output": "policy decisions and throttles unavailable with the reason"
+    },
+    {
+      "id": "native-06",
+      "area": "native",
+      "control_or_output": "History as the audit hash chain, unavailable with the reason"
+    },
+    {
+      "id": "native-07",
+      "area": "native",
+      "control_or_output": "live Policy, rate limits and targets never shown as sample or zero"
+    },
+    {
+      "id": "agent-01",
+      "area": "agent",
+      "control_or_output": "AgentPanel name and AI agent badge, apart from deterministic results"
+    },
+    {
+      "id": "agent-02",
+      "area": "agent",
+      "control_or_output": "AgentPanel live steps and the answer streaming in"
+    },
+    {
+      "id": "agent-03",
+      "area": "agent",
+      "control_or_output": "AgentPanel final block (model, prompt version, citations with dropped ones flagged) and advice unavailable"
+    }
+  ]
+}

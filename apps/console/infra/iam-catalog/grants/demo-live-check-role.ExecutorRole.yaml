@@ -1,0 +1,222 @@
+# ExecutorRole grants (demo-live-check-role.yaml), rendered by tools/iam_render.py when host.py plans the stack. Owner IAM
+# list 21 Dec 23:55 item 7: ONE broad role for every executor deploy (the candidate's bundled CloudFormation, run by
+# hand: stacks, the use-case key, tables, Gateway targets, tags). Owners as in console.ConsoleApiRole.yaml: actions from
+# the IAM catalog (app.execution.executor-role.deploy), Sid, Resource and Condition here, KMS statements from their
+# kms-access-matrix row (KeyRow). Trust policy, the demo boundary and the Deny policy (the hub's denied IAM actions,
+# tested equal to demo-hub-v*.json) stay hand-written in the template.
+# Broad by owner decision: one role for every use case, so resources are named by the use case's tags
+# (aigp:use-case-ref, which the executor's stack tags put on every resource) or by the kit's resource kinds, never
+# by one use case's prefix. The demo boundary still denies the shared pool, the shared Gateway and its key, the
+# protected roles and stacks, and keys outside demo.
+role: demo-live-check-role.ExecutorRole
+policies:
+  executor-deploy:
+    # The use case's stacks (aigp-<env>-uc-<id>-*, 3.L): create only with the use-case tag, change only stacks that carry it.
+    - Sid: UseCaseStackCreation
+      Requirement: app.execution.executor-role.deploy
+      Action: [cloudformation:CreateStack, cloudformation:CreateChangeSet, cloudformation:TagResource]
+      Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aigp-${AigpEnvironmentName}-uc-*/*"
+      Condition:
+        "Null":
+          aws:RequestTag/aigp:use-case-ref: "false"
+    - Sid: UseCaseStacks
+      Requirement: app.execution.executor-role.deploy
+      Action: [cloudformation:UpdateStack, cloudformation:ExecuteChangeSet, cloudformation:DeleteChangeSet,
+               cloudformation:DeleteStack, cloudformation:CancelUpdateStack, cloudformation:ContinueUpdateRollback,
+               cloudformation:UntagResource]
+      Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aigp-${AigpEnvironmentName}-uc-*/*"
+      Condition:
+        "Null":
+          aws:ResourceTag/aigp:use-case-ref: "false"
+    - Sid: StackReads  # reads only; the change-set review the runbook shows before execute
+      Requirement: app.execution.executor-role.deploy
+      Action: [cloudformation:DescribeStacks, cloudformation:DescribeStackEvents, cloudformation:DescribeStackResources,
+               cloudformation:DescribeChangeSet, cloudformation:ListChangeSets, cloudformation:GetTemplate,
+               cloudformation:GetTemplateSummary]
+      Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aigp-${AigpEnvironmentName}-uc-*/*"
+    - Sid: TemplateValidation  # no resource type
+      Requirement: app.execution.executor-role.deploy
+      Action: cloudformation:ValidateTemplate
+      Resource: "*"
+    # The use case's one key (use-case-key.yaml): create and administer only with the use-case key tags, the same
+    # rows as the provisioning service role (kms-access-matrix use-case-key.UseCaseKey); the demo boundary exempts
+    # this role from DenyKeyTagWritesOutsideProvisioning. No ScheduleKeyDeletion: the hub denies it.
+    - Sid: UseCaseKeyCreation
+      Requirement: app.execution.executor-role.deploy
+      KeyRow: use-case-key.UseCaseKey
+      Resource: "*"
+    - Sid: UseCaseKeyAdministration
+      Requirement: app.execution.executor-role.deploy
+      KeyRow: use-case-key.UseCaseKey
+      Resource: !Sub "arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*"
+    # The use case's resources use the key as the caller (Memory, Guardrail, vector bucket, log groups).
+    - Sid: UseCaseKey
+      Requirement: app.execution.executor-role.deploy
+      KeyRow: use-case-key.UseCaseKey
+      Resource: !Sub "arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*"
+    # Gateway targets are encrypted with the hub Gateway's key as the calling role (stage-service-role GatewayKey).
+    - Sid: GatewayKey
+      Requirement: app.execution.executor-role.deploy
+      KeyRow: demo-gateway-key.GatewayKey
+      Resource: !Ref NpGatewayKeyArn
+    - Sid: UseCaseTables
+      Requirement: app.execution.executor-role.deploy
+      Action: [dynamodb:CreateTable, dynamodb:TagResource]
+      Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/*"
+      Condition:
+        "Null":
+          aws:RequestTag/aigp:use-case-ref: "false"
+    - Sid: UseCaseTableLifecycle
+      Requirement: app.execution.executor-role.deploy
+      Action: [dynamodb:DescribeTable, dynamodb:UpdateTable, dynamodb:DescribeContinuousBackups,
+               dynamodb:UpdateContinuousBackups, dynamodb:DescribeContributorInsights, dynamodb:DescribeTimeToLive,
+               dynamodb:UpdateTimeToLive, dynamodb:DescribeKinesisStreamingDestination, dynamodb:GetResourcePolicy,
+               dynamodb:ListTagsOfResource, dynamodb:UntagResource, dynamodb:DeleteTable]
+      Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/*"
+      Condition:
+        "Null":
+          aws:ResourceTag/aigp:use-case-ref: "false"
+    # The kit's roles: create only with the demo boundary and the use-case tag; change only roles that carry the tag.
+    - Sid: RoleCreationWithBoundary
+      Requirement: app.execution.executor-role.deploy
+      Action: iam:CreateRole
+      Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*"
+      Condition:
+        StringEquals:
+          iam:PermissionsBoundary: !Ref NpBoundary
+        "Null":
+          aws:RequestTag/aigp:use-case-ref: "false"
+    - Sid: RolePoliciesWithBoundary
+      Requirement: app.execution.executor-role.deploy
+      Action: [iam:PutRolePolicy, iam:AttachRolePolicy]
+      Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*"
+      Condition:
+        StringEquals:
+          iam:PermissionsBoundary: !Ref NpBoundary
+        "Null":
+          aws:ResourceTag/aigp:use-case-ref: "false"
+    - Sid: RoleLifecycle
+      Requirement: app.execution.executor-role.deploy
+      Action: [iam:GetRole, iam:GetRolePolicy, iam:ListAttachedRolePolicies, iam:ListRolePolicies, iam:UpdateRole,
+               iam:UpdateRoleDescription, iam:DeleteRole, iam:DeleteRolePolicy, iam:DetachRolePolicy, iam:TagRole,
+               iam:UntagRole, iam:UpdateAssumeRolePolicy]
+      Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*"
+      Condition:
+        "Null":
+          aws:ResourceTag/aigp:use-case-ref: "false"
+    - Sid: PassUseCaseRoles
+      Requirement: aigp.iam.inspect-and-pass
+      Action: iam:PassRole
+      Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*"
+      Condition:
+        StringEquals:
+          iam:PassedToService: [bedrock.amazonaws.com, bedrock-agentcore.amazonaws.com, lambda.amazonaws.com]
+        "Null":
+          aws:ResourceTag/aigp:use-case-ref: "false"
+    - Sid: UseCaseFunctionCreation
+      Requirement: app.execution.executor-role.deploy
+      Action: [lambda:CreateFunction, lambda:TagResource]
+      Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*"
+      Condition:
+        "Null":
+          aws:RequestTag/aigp:use-case-ref: "false"
+    - Sid: UseCaseFunctions
+      Requirement: app.execution.executor-role.deploy
+      Action: [lambda:UpdateFunctionCode, lambda:UpdateFunctionConfiguration, lambda:DeleteFunction, lambda:GetFunction,
+               lambda:GetFunctionCodeSigningConfig, lambda:GetFunctionRecursionConfig, lambda:GetRuntimeManagementConfig,
+               lambda:GetFunctionScalingConfig, lambda:PutFunctionConcurrency, lambda:DeleteFunctionConcurrency,
+               lambda:PutFunctionRecursionConfig, lambda:PutFunctionScalingConfig, lambda:PutRuntimeManagementConfig,
+               lambda:PublishVersion, lambda:AddPermission, lambda:RemovePermission, lambda:GetPolicy,
+               lambda:UntagResource, lambda:ListTags]
+      Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*"
+      Condition:
+        "Null":
+          aws:ResourceTag/aigp:use-case-ref: "false"
+    # The hub Gateway's targets and rules (aigp-<env>-gw); the hub denies UpdateGateway and DeleteGateway.
+    - Sid: HubGatewayTargets
+      Requirement: app.execution.executor-role.deploy
+      Action: [bedrock-agentcore:CreateGatewayTarget, bedrock-agentcore:UpdateGatewayTarget,
+               bedrock-agentcore:DeleteGatewayTarget, bedrock-agentcore:GetGatewayTarget,
+               bedrock-agentcore:ListGatewayTargets, bedrock-agentcore:SynchronizeGatewayTargets,
+               bedrock-agentcore:CreateGatewayRule, bedrock-agentcore:UpdateGatewayRule,
+               bedrock-agentcore:DeleteGatewayRule, bedrock-agentcore:GetGatewayRule, bedrock-agentcore:GetGateway]
+      Resource: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/aigp-${AigpEnvironmentName}-gw*"
+    # The kit's AgentCore, Bedrock and vector resources (as stage-service-role UseCaseResources: these handlers'
+    # ARNs carry generated IDs, so Resource "*").
+    - Sid: UseCaseResources
+      Requirement: app.execution.executor-role.deploy
+      Action: [bedrock-agentcore:CreateAgentRuntime, bedrock-agentcore:UpdateAgentRuntime,
+               bedrock-agentcore:DeleteAgentRuntime, bedrock-agentcore:GetAgentRuntime,
+               bedrock-agentcore:CreateAgentRuntimeEndpoint, bedrock-agentcore:UpdateAgentRuntimeEndpoint,
+               bedrock-agentcore:DeleteAgentRuntimeEndpoint, bedrock-agentcore:GetAgentRuntimeEndpoint,
+               bedrock-agentcore:CreateMemory, bedrock-agentcore:UpdateMemory, bedrock-agentcore:DeleteMemory,
+               bedrock-agentcore:GetMemory, bedrock-agentcore:UpdateMemoryRecordExpirySpecification,
+               bedrock-agentcore:CreateWorkloadIdentity, bedrock-agentcore:DeleteWorkloadIdentity,
+               bedrock-agentcore:TagResource, bedrock-agentcore:UntagResource, bedrock-agentcore:ListTagsForResource,
+               bedrock:CreateKnowledgeBase, bedrock:UpdateKnowledgeBase, bedrock:DeleteKnowledgeBase,
+               bedrock:GetKnowledgeBase, bedrock:CreateDataSource, bedrock:UpdateDataSource, bedrock:DeleteDataSource,
+               bedrock:GetDataSource, bedrock:ListDataSources, bedrock:CreateGuardrail, bedrock:CreateGuardrailVersion,
+               bedrock:UpdateGuardrail, bedrock:DeleteGuardrail, bedrock:GetGuardrail, bedrock:TagResource,
+               bedrock:UntagResource, bedrock:ListTagsForResource, bedrock:ListFoundationModels,
+               bedrock:ListInferenceProfiles, s3vectors:CreateVectorBucket, s3vectors:DeleteVectorBucket,
+               s3vectors:GetVectorBucket, s3vectors:CreateIndex, s3vectors:DeleteIndex, s3vectors:GetIndex,
+               s3vectors:TagResource, s3vectors:UntagResource, s3vectors:ListTagsForResource]
+      Resource: "*"
+    # The kit's log groups and vended deliveries (stage-service-role ObservabilityResources, every kit prefix).
+    - Sid: ObservabilityResources
+      Requirement: app.execution.executor-role.deploy
+      Action: [logs:CreateLogGroup, logs:DeleteLogGroup, logs:PutRetentionPolicy, logs:DeleteRetentionPolicy,
+               logs:AssociateKmsKey, logs:DisassociateKmsKey, logs:PutDeliverySource, logs:GetDeliverySource,
+               logs:DeleteDeliverySource, logs:PutDeliveryDestination, logs:GetDeliveryDestination,
+               logs:DeleteDeliveryDestination, logs:CreateDelivery, logs:GetDelivery, logs:DeleteDelivery,
+               logs:TagResource, logs:UntagResource, logs:ListTagsForResource]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/vendedlogs/bedrock-agentcore/runtime/APPLICATION_LOGS/*"
+        - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aigp/use-case/*"
+        - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:delivery-source:*"
+        - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:delivery-destination:*"
+        - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:delivery:*"
+    - Sid: VendedLogDelivery
+      Requirement: app.execution.executor-role.deploy
+      Action: bedrock-agentcore:AllowVendedLogDeliveryForResource
+      Resource:
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/*"
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:memory/*"
+    - Sid: ObservabilityAccount  # no resource-level scope
+      Requirement: app.execution.executor-role.deploy
+      Action: [logs:DescribeLogGroups, logs:DescribeDeliveries, logs:DescribeResourcePolicies, logs:PutResourcePolicy,
+               xray:GetTraceSegmentDestination, xray:ListResourcePolicies, xray:PutResourcePolicy]
+      Resource: "*"
+    - Sid: ParameterReads  # the kits' AWS::SSM::Parameter::Value parameters
+      Requirement: app.execution.executor-role.deploy
+      Action: ssm:GetParameters
+      Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/aigp/*"
+  ExecutorSettingsPolicy:
+    # P4 T07: `aigp settings run` deploys the approved settings version (shared-services settings application
+    # aigp-<env>-gw-settings: profile, environment and strategy by their generated IDs, so by the application's tag).
+    - Sid: SettingsDeployment
+      Requirement: app.execution.executor-role.settings
+      Action: [appconfig:CreateHostedConfigurationVersion, appconfig:GetHostedConfigurationVersion,
+               appconfig:StartDeployment, appconfig:GetDeployment, appconfig:ListDeployments]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/*"
+        - !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:deploymentstrategy/*"
+      Condition:
+        StringEquals:
+          aws:ResourceTag/aigp:environment: !Ref AigpEnvironmentName
+    # The native settings on the hub Gateway and engine: Cedar policies (CreatePolicy also checks
+    # ManageResourceScopedPolicy and InvokeGateway on the Gateway), rate limits and their entries. Targets: HubGatewayTargets.
+    - Sid: SettingsPolicies
+      Requirement: app.execution.executor-role.settings
+      Action: [bedrock-agentcore:CreatePolicy, bedrock-agentcore:UpdatePolicy, bedrock-agentcore:DeletePolicy,
+               bedrock-agentcore:GetPolicy, bedrock-agentcore:ListPolicies, bedrock-agentcore:GetPolicyEngine]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:policy-engine/aigp_${AigpEnvironmentName}_*"
+        - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:policy-engine/aigp_${AigpEnvironmentName}_*/policy/*"
+    - Sid: SettingsOnTheHubGateway
+      Requirement: app.execution.executor-role.settings
+      Action: [bedrock-agentcore:ManageResourceScopedPolicy, bedrock-agentcore:InvokeGateway,
+               bedrock-agentcore:CreateGatewayRateLimit, bedrock-agentcore:UpdateGatewayRateLimit,
+               bedrock-agentcore:DeleteGatewayRateLimit, bedrock-agentcore:GetGatewayRateLimit,
+               bedrock-agentcore:ListGatewayRateLimits, bedrock-agentcore:BatchPutGatewayRateLimits]
+      Resource: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/aigp-${AigpEnvironmentName}-gw*"

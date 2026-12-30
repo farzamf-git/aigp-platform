@@ -1,0 +1,77 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AIGP Gateway service role (demo: one of the 3 broad roles). bedrock-agentcore.amazonaws.com assumes it only for
+  this account's Gateways named <GatewayName>-* (Gateway ids are <name>-<suffix>; slot B is <GatewayName>-b), so the
+  role exists before the Gateway (one step, no bootstrap window).
+Parameters:
+  PermissionsBoundaryArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:iam::[0-9]{12}:policy/[A-Za-z0-9+=,.@_/-]+$"
+    Description: Permissions boundary for the role; demo sets aigp-demo-boundary.
+  # The Gateway family prefix ([gateway] name): the role covers every Gateway named <GatewayName>-*, so a swap-gateway
+  # (a new [gateway.foundation] GatewayName) never changes this stack and the previous Gateway keeps working.
+  GatewayName:
+    Type: String
+    MaxLength: 48
+    AllowedPattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+  # The engine family prefix (aigp_<env>_gw): the role covers every engine named <PolicyEngineName>*, so a swap-engine
+  # never changes this stack. The foundation creates the engine after this role, so it reads no foundation output.
+  PolicyEngineName:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+  PlatformEncryptionKeyArn:
+    Type: String
+    AllowedPattern: "^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[a-f0-9-]{36}$"
+  # The tiny request-size interceptor function (unqualified; the role grants its versions and aliases). Empty: none.
+  RequestInterceptorLambdaArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:lambda:[a-z0-9-]+:[0-9]{12}:function:[A-Za-z0-9_-]+$"
+  # The identity stack's Gateway runtime credential provider: the OAUTH CLIENT_CREDENTIALS provider of the Gateway's
+  # AgentCore Runtime targets. Empty: no OAUTH target.
+  RuntimeTargetCredentialProviderArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:token-vault/default/oauth2credentialprovider/[A-Za-z0-9_-]+$"
+Conditions:
+  HasPermissionsBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, ""]]
+  HasRequestInterceptor: !Not [!Equals [!Ref RequestInterceptorLambdaArn, ""]]
+  RuntimeTargetOauth: !Not [!Equals [!Ref RuntimeTargetCredentialProviderArn, ""]]
+Resources:
+  GatewayExecutionRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PermissionsBoundary: !If [HasPermissionsBoundary, !Ref PermissionsBoundaryArn, !Ref "AWS::NoValue"]
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Confused-deputy protection (gateway-prerequisites-permissions.html): this account, these Gateways only.
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {"aws:SourceAccount": !Ref "AWS::AccountId"}
+              ArnLike:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${GatewayName}-*"
+      Policies:
+        - PolicyName: reviewed-gateway-execution
+        - PolicyName: reviewed-gateway-execution-denies
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # The user identity comes from the inbound JWT only, never from a caller-asserted user ID.
+              - Sid: NoInvokeForUser
+                Effect: Deny
+                Action: [bedrock-agentcore:InvokeAgentRuntimeForUser]
+                Resource: "*"
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: gateway-execution-role}
+        - {Key: aigp:asset-group, Value: shared}
+Outputs:
+  GatewayExecutionRoleArn:
+    Value: !GetAtt GatewayExecutionRole.Arn

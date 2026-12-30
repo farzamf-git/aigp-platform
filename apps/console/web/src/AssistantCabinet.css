@@ -1,0 +1,15 @@
+.assistant-context { display: grid; gap: 6px; padding: 12px 0; border-block: 1px solid #414d5c; }
+.assistant-conversation { display: grid; gap: 20px; max-height: 55vh; overflow-y: auto; overflow-wrap: anywhere; padding: 4px; }
+.assistant-question { background: #172836; padding: 12px; border-radius: 4px; }
+.assistant-reply { padding: 8px 0; }
+.assistant-conversation p { margin: 6px 0 12px; line-height: 1.6; }
+.assistant-conversation small { color: #a4abb7; }
+.assistant-conversation ul { padding-left: 20px; line-height: 1.6; }
+.assistant-configuration { max-height: 280px; overflow: auto; padding: 12px; background: #192534; white-space: pre-wrap; font-size: 12px; }
+.assistant-empty { padding: 16px 0; color: #a4abb7; }
+.assistant-topic-list { display: grid; gap: 8px; }
+.assistant-topic-list button { padding: 10px 12px; min-height: 44px; background: #172836; color: #7ebbf1; border: 1px solid #3a5d78; border-radius: 4px; text-align: left; font: inherit; font-size: 12px; line-height: 1.5; cursor: pointer; }
+.assistant-topic-list button:hover { background: #172736; border-color: #539fe5; }
+.assistant-topic-list button:focus-visible { outline: 3px solid #539fe5; outline-offset: 2px; }
+.assistant-topic-list button:disabled { color: #a4abb7; background: #192534; border-color: #414d5c; cursor: default; }
+.assistant-topic-note { color: #a4abb7; font-size: 12px; line-height: 1.6; }

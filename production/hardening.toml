@@ -1,0 +1,25 @@
+# The one switch between demo and hardened production: edit `mode`, then run
+# production/switch.sh. This file keeps only the mechanics: the mode, the test and gate skip lists and the Console
+# wiring hooks. Every control value (the edition switches, retention, deletion policy, approvers, ...) is a hub
+# control-set field (deployment.edition.*), seeded once from apps/console/infra/tools/control_seed.json by
+# demo_console.py seed-hub. See docs/production-hardening.md.
+mode = "demo"
+
+[profiles.production]
+# Test files (repo-relative prefixes) and local gate steps to skip.
+skip_tests = []
+skip_gate_steps = []
+
+[profiles.production.console]
+# Console API extension hooks (module:function); "" leaves the hook unset.
+# One onboarding factory in both profiles (plan WP BLD-3); the profiles differ only by approval issuer.
+AIGP_CONSOLE_ONBOARDING_FACTORY = "aigp_console_api.providers.aws.platform_onboarding:configure"
+AIGP_CONSOLE_APPROVAL_ISSUER = "aigp_console_api.providers.aws.approval_signing:approval_issuer_factory"
+
+[profiles.demo]
+skip_tests = []
+skip_gate_steps = ["release-receipts", "sdk-build", "detached-signature-verifier", "browser-desktop-and-narrow"]
+
+[profiles.demo.console]
+AIGP_CONSOLE_ONBOARDING_FACTORY = "aigp_console_api.providers.aws.platform_onboarding:configure"
+AIGP_CONSOLE_APPROVAL_ISSUER = "aigp_console_api.demo_mode:approval_issuer_factory"

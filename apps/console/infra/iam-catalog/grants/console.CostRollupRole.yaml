@@ -1,0 +1,67 @@
+# CostRollupRole grants (console.yaml), rendered by tools/iam_render.py when host.py plans the stack. The hourly cost
+# rollup (providers/aws/cost_rollup_trigger.py, cost_rollup/README.md): read the approved use cases, their stacks and
+# the platform stacks with their resources, sum the day's tokens from the Bedrock invocation log group and the priced
+# spans in aws/spans, read Lambda, log and Runtime metrics, the Lambda functions' memory, the AWS Price List and the
+# control sets (the health thresholds and finops.estimate_start_date), write only its
+# own usage-cost-daily, activity-daily and health records. Actions from the IAM catalog (app.console.cost-rollup.daily); KMS from its matrix row.
+role: console.CostRollupRole
+policies:
+  CostRollup:
+    - Sid: InvocationTokens  # Logs Insights over the invocation log group, aws/spans and the size check's log (service-reference: log-group)
+      Requirement: app.console.cost-rollup.daily
+      Action: [logs:StartQuery, logs:GetQueryResults]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ModelInvocationLogGroupName}:*"
+        - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:aws/spans:*"
+        # the Gateway size check's 413 lines (size-interceptor.yaml /aws/lambda/<GatewayName>-size), read-only
+        - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/aigp-${AigpEnvironment}-*-size:*"
+    - Sid: InvocationLogStart  # the group's first record (firstEventTimestamp), so a day before logging is Unknown
+      Requirement: app.console.cost-rollup.daily
+      Action: logs:DescribeLogStreams
+      Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ModelInvocationLogGroupName}:*"
+    - Sid: ActiveGatewayRecord  # the active Gateway and engine record (gateway_binding.py), read only
+      Requirement: app.console.cost-rollup.daily
+      Action: ssm:GetParameter
+      Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GatewayActiveParameter}"
+    - Sid: RuntimeUsageMetrics  # Runtime activity, Lambda Duration and Invocations, log IncomingBytes; no resource type
+      Requirement: app.console.cost-rollup.daily
+      Action: cloudwatch:GetMetricData
+      Resource: "*"
+    - Sid: UseCaseStacks  # each use case's and platform stack's outputs, parameters and resources (functions, log groups)
+      Requirement: app.console.cost-rollup.daily
+      Action: [cloudformation:DescribeStacks, cloudformation:ListStackResources]
+      Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aigp-${AigpEnvironment}-*/*"
+    - Sid: FunctionMemory  # MemorySize and Architectures of the stacks' functions (Lambda GB-seconds), read only
+      Requirement: app.console.cost-rollup.daily
+      Action: lambda:GetFunctionConfiguration
+      Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*"
+    - Sid: ListPrices  # the AWS Price List (pricing:GetProducts has no resource type)
+      Requirement: app.console.cost-rollup.daily
+      Action: pricing:GetProducts
+      Resource: "*"
+    - Sid: ApprovedUseCases  # approvals, their candidates, the use case's spoke, the existing daily records and the control sets
+      Requirement: app.console.cost-rollup.daily
+      Action: [dynamodb:GetItem, dynamodb:Query]
+      Resource: !GetAtt ConsoleStateTable.Arn
+      Condition:
+        ForAllValues:StringEquals:
+          dynamodb:LeadingKeys: [native-approvals, native-candidates, use_cases, usage-cost-daily, activity-daily, control-sets]
+        "Null":
+          dynamodb:LeadingKeys: "false"
+    - Sid: DailyRecords  # one record per use case per day and one health reading per use case, nothing else
+      Requirement: app.console.cost-rollup.daily
+      Action: dynamodb:PutItem
+      Resource: !GetAtt ConsoleStateTable.Arn
+      Condition:
+        ForAllValues:StringEquals:
+          dynamodb:LeadingKeys: [usage-cost-daily, activity-daily, health]
+        "Null":
+          dynamodb:LeadingKeys: "false"
+    - Sid: EncryptConsoleData  # the state table's key (ConsoleApiRole EncryptConsoleData)
+      Requirement: app.console.cost-rollup.daily
+      KeyRow: console.ConsoleKey
+      Resource: !GetAtt ConsoleKey.Arn
+    - Sid: FunctionLogs
+      Requirement: aigp.observability.emit
+      Action: [logs:CreateLogStream, logs:PutLogEvents]
+      Resource: !Sub "${CostRollupLogGroup.Arn}:*"

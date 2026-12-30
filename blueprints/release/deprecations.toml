@@ -1,0 +1,417 @@
+schema_version = "1"
+current_major = "3"
+
+[[retired]]
+name = "runtime-provider-root-reexports"
+removed_in = "0.2.0"
+path = "aigp.execution.runtime"
+replacement = "aigp.execution.runtime.agentcore"
+
+[[retired]]
+name = "identity-flat-telemetry-wrappers"
+removed_in = "0.2.0"
+path = "aigp.shared.identity.observability"
+symbols = ["identity_log_fields", "identity_span_attributes"]
+replacement = "aigp.shared.identity.IdentityEvidenceProvider"
+
+[[retired]]
+name = "ci-managed-job-forwarder"
+removed_in = "0.2.0"
+path = "aigp_delivery.ci.jobs"
+replacement = "aigp.governance.evaluation"
+
+[[retired]]
+name = "unused-compatibility-facades"
+removed_in = "1.0.0"
+paths = [
+  "aigp_delivery.cd.compatibility.evidence",
+  "aigp_delivery.cd.errors",
+  "aigp_delivery.cd.state_machine",
+  "aigp_delivery.ci.conformance",
+  "aigp_delivery.ci.gate",
+  "aigp_delivery.ci.reports",
+  "aigp_delivery.iam.observability",
+  "aigp_delivery.iam.roles",
+  "aigp.control_plane.gateway.identity",
+  "aigp.control_plane.routing.circuit_breaker",
+  "aigp.control_plane.routing.degradation",
+  "aigp.control_plane.routing.interceptor",
+  "aigp.control_plane.routing.retry",
+  "aigp.core.catalog",
+  "aigp.core.models",
+  "aigp.execution.memory.agentcore",
+  "aigp.execution.memory.ledger",
+  "aigp.execution.memory.local",
+  "aigp.execution.memory.models",
+  "aigp.execution.memory.namespaces",
+  "aigp.execution.memory.policies",
+  "aigp.execution.memory.protocols",
+  "aigp.execution.memory.publication",
+  "aigp.execution.memory.resources",
+  "aigp.execution.orchestration.executor",
+  "aigp.execution.orchestration.models",
+  "aigp.execution.orchestration.parallel",
+  "aigp.execution.orchestration.ports",
+  "aigp.governance.evaluation.agentcore",
+  "aigp.governance.evaluation.failover",
+  "aigp.governance.evaluation.judge",
+  "aigp.governance.evaluation.local",
+  "aigp.governance.evaluation.native",
+  "aigp.governance.evaluation.protocols",
+  "aigp.governance.evaluation.reports",
+  "aigp.governance.evaluation.suite",
+  "aigp.governance.finops.dynamodb",
+  "aigp.governance.finops.ledger",
+  "aigp.governance.finops.models",
+  "aigp.governance.finops.protocols",
+  "aigp.governance.finops.service",
+  "aigp.governance.finops.sinks",
+  "aigp.governance.guardrails.config",
+  "aigp.governance.guardrails.engines",
+  "aigp.governance.guardrails.evidence",
+  "aigp.governance.guardrails.inputs",
+  "aigp.governance.guardrails.llm",
+  "aigp.governance.guardrails.patterns",
+]
+replacement = "the owning package each facade re-exported"
+
+# Never registered in build_aws_cleanup_registry, never called or tested (DR29/DR19 dead-code scan).
+[[retired]]
+name = "unregistered-resource-sweepers"
+removed_in = "1.0.0"
+path = "aigp_delivery.deployment.teardown"
+symbols = [
+  "ResourceSweeper.sweep_runtime",
+  "ResourceSweeper.capture_runtime_ownership",
+  "ResourceSweeper.sweep_capacity_provider",
+  "ResourceSweeper.capture_capacity_provider_ownership",
+  "ResourceSweeper.sweep_elasticache_replication_group",
+]
+replacement = "none in the SDK; hosts register their own cleaner on the CleanerRegistry returned by build_aws_cleanup_registry"
+
+# cd/__init__.py takes its __all__ by reference from this module, so the public-API snapshot
+# records the cd root API through it. It stays the assembly point; it is not a facade to remove.
+[[compatibility]]
+name = "cd-public-assembly"
+paths = ["aigp_delivery.cd.compatibility.public"]
+owner = "delivery-cd"
+review_in = "2.0.0"
+
+# Deprecated, not yet retired: still read so old signed catalogs keep validating, never written or used.
+[[deprecated]]
+name = "client-side-model-route-switching"
+deprecated_in = "1.0.0"
+path = "aigp.core.control_catalog"
+symbols = ["ModelRoute.switch_on", "ModelRoute.max_switches", "RouteTrigger"]
+also = ["aigp.control_plane.gateway.errors.GatewayError.status_code"]
+replacement = "ModelRoute.gateway_fallback (the native Gateway fallback, owner decision A; rule R4)"
+review_in = "1.1.0"
+
+# Deleted in 2.0.0; every in-repo importer had already moved to the replacement.
+[[retired]]
+name = "ownership-refactor-facades"
+deprecated_in = "1.1.0"
+removed_in = "2.0.0"
+replacement = "the module named for each path in [retired.replacements]"
+
+[retired.replacements]
+"aigp.control_plane.gateway.inference" = "aigp.control_plane.gateway, aigp.control_plane.gateway.targets.inference.client"
+"aigp.control_plane.gateway.models" = "aigp.control_plane.gateway"
+"aigp.control_plane.gateway.protocol" = "aigp.control_plane.gateway, aigp.control_plane.gateway.transport"
+"aigp.control_plane.gateway.runtime" = "aigp.control_plane.gateway, aigp.control_plane.gateway.targets.runtime.client"
+"aigp.control_plane.gateway.tool_scoping" = "aigp.control_plane.gateway, aigp.control_plane.gateway.targets.mcp.scoping"
+"aigp.control_plane.registry.agentcore" = "aigp.control_plane.registry"
+"aigp.control_plane.registry.catalog" = "aigp.control_plane.registry"
+"aigp.control_plane.registry.resolver" = "aigp.control_plane.registry"
+"aigp.control_plane.registry.telemetry" = "aigp.control_plane.registry, aigp.control_plane.registry.integrations"
+"aigp.control_plane.routing.integrations.definitions" = "aigp.control_plane.routing, aigp.control_plane.routing.integrations.gateway"
+"aigp.governance.evaluation.evaluators.architecture" = "aigp.governance.evaluation.evaluators"
+"aigp.governance.evaluation.evaluators.correctness" = "aigp.governance.evaluation.evaluators"
+"aigp.governance.evaluation.evaluators.identity" = "aigp.governance.evaluation.evaluators"
+"aigp.governance.evaluation.evaluators.operations" = "aigp.governance.evaluation.evaluators"
+"aigp.governance.evaluation.evaluators.routing" = "aigp.governance.evaluation.evaluators"
+"aigp.governance.evaluation.providers.bedrock.client" = "aigp.governance.evaluation.providers.bedrock"
+"aigp.governance.finops.config" = "aigp.governance.finops"
+"aigp.governance.health.aggregation" = "aigp.governance.health"
+"aigp.governance.health.evidence" = "aigp.governance.health"
+"aigp.governance.health.observability" = "aigp.governance.health"
+"aigp.governance.health.runtime" = "aigp.governance.health"
+"aigp.governance.health.service" = "aigp.governance.health"
+"aigp.governance.health.store" = "aigp.governance.health"
+"aigp.governance.hitl.config" = "aigp.shared.config"
+"aigp.governance.hitl.evidence" = "aigp.governance.hitl"
+"aigp.governance.policies.integrations.durable" = "aigp.governance.policies"
+"aigp.governance.policies.local" = "aigp.governance.policies, aigp.governance.policies.validation"
+"aigp.governance.policies.models" = "aigp.governance.policies"
+"aigp.shared.config.loading.cache" = "aigp.shared.config.loading"
+"aigp.shared.config.loading.environment" = "aigp.shared.config.loading"
+"aigp.shared.config.loading.yaml" = "aigp.shared.config.loading"
+"aigp.shared.config.models" = "aigp.shared.config"
+"aigp.shared.contracts.agent_contracts" = "aigp.shared.contracts"
+"aigp.shared.contracts.firewall" = "aigp.shared.contracts, aigp.shared.contracts.context"
+"aigp.shared.contracts.handoffs" = "aigp.shared.contracts, aigp.shared.contracts.agents"
+"aigp.shared.contracts.protocols" = "aigp.shared.contracts"
+"aigp.shared.identity.aws.audit" = "aigp.shared.identity.aws"
+"aigp.shared.identity.aws.clients" = "aigp.shared.identity.aws"
+"aigp.shared.identity.aws.dynamodb" = "aigp.shared.identity.aws"
+"aigp.shared.identity.aws.sigv4" = "aigp.shared.identity.aws"
+"aigp.shared.identity.aws.token_vault" = "aigp.shared.identity.aws, aigp.shared.identity.credentials, aigp.shared.identity.integrations.agentcore"
+"aigp.shared.identity.aws.verified_permissions" = "aigp.shared.identity.aws"
+"aigp.shared.identity.aws.workload" = "aigp.shared.identity.aws"
+"aigp.shared.identity.claim_normalization" = "aigp.shared.identity"
+"aigp.shared.identity.evidence" = "aigp.shared.identity"
+"aigp.shared.identity.gateway_actions" = "aigp.shared.identity, aigp.shared.identity.integrations.gateway"
+"aigp.shared.identity.inbound" = "aigp.shared.identity"
+"aigp.shared.identity.models" = "aigp.shared.identity"
+"aigp.shared.identity.oidc" = "aigp.shared.identity"
+"aigp.shared.identity.protocols" = "aigp.shared.identity, aigp.shared.identity.audit, aigp.shared.identity.authorization, aigp.shared.identity.delegation"
+"aigp.shared.observability.aws.application_signals" = "aigp.shared.observability.aws"
+"aigp.shared.observability.aws.destinations" = "aigp.shared.observability.aws"
+"aigp.shared.observability.aws.log_groups" = "aigp.shared.observability.aws"
+"aigp.shared.observability.aws.topology" = "aigp.shared.observability.aws"
+"aigp.shared.observability.aws.transaction_search" = "aigp.shared.observability.aws"
+"aigp.shared.observability.completeness" = "aigp.shared.observability"
+"aigp.shared.observability.context.propagation" = "aigp.shared.observability.context"
+"aigp.shared.observability.continuation" = "aigp.shared.observability"
+"aigp.shared.observability.correlation" = "aigp.shared.observability"
+"aigp.shared.observability.events" = "aigp.shared.observability"
+"aigp.shared.observability.evidence.models" = "aigp.shared.observability.evidence"
+"aigp.shared.observability.identity" = "aigp.shared.observability"
+"aigp.shared.observability.instrumentation.api" = "aigp.shared.observability.instrumentation"
+"aigp.shared.observability.journey" = "aigp.shared.observability"
+"aigp.shared.observability.policies" = "aigp.shared.observability"
+"aigp.shared.observability.propagation" = "aigp.shared.observability"
+"aigp.shared.observability.queries" = "aigp.shared.observability"
+"aigp.shared.observability.testing" = "aigp.shared.observability"
+"aigp.shared.prompts.composer" = "aigp.shared.prompts"
+"aigp.shared.prompts.hashing" = "aigp.shared.prompts"
+"aigp.shared.prompts.models" = "aigp.shared.prompts"
+"aigp.shared.prompts.store" = "aigp.shared.prompts"
+"aigp.shared.prompts.telemetry" = "aigp.shared.prompts, aigp.shared.prompts.evidence"
+"aigp_delivery.cd.compatibility.config" = "aigp_delivery.cd.profiles"
+"aigp_delivery.cd.compatibility.coordinator" = "aigp_delivery.cd.orchestration"
+"aigp_delivery.cd.compatibility.errors" = "aigp_delivery.cd.policy"
+"aigp_delivery.cd.compatibility.models" = "aigp_delivery.cd.contracts"
+"aigp_delivery.cd.compatibility.protocols" = "aigp_delivery.cd.integrations"
+"aigp_delivery.cd.compatibility.state_machine" = "aigp_delivery.cd.policy"
+"aigp_delivery.cd.config" = "aigp_delivery.cd.profiles"
+"aigp_delivery.cd.coordinator" = "aigp_delivery.cd.orchestration"
+"aigp_delivery.cd.models" = "aigp_delivery.cd.contracts"
+"aigp_delivery.cd.protocols" = "aigp_delivery.cd.integrations"
+"aigp_delivery.ci.models" = "aigp_delivery.ci"
+"aigp_delivery.ci.standards" = "aigp_delivery.ci"
+"aigp_delivery.deployment.compatibility" = "aigp_delivery.deployment"
+"aigp_delivery.deployment.provisioning.artifacts.ecr" = "aigp_delivery.deployment.provisioning.artifacts"
+"aigp_delivery.deployment.provisioning.builds.codebuild" = "aigp_delivery.deployment.provisioning.builds"
+"aigp_delivery.deployment.provisioning.cloudformation" = "aigp_delivery.deployment.provisioning, aigp_delivery.deployment.provisioning.cloudformation_review"
+
+[[retired]]
+name = "ci-flat-module-facades"
+deprecated_in = "1.1.0"
+removed_in = "2.0.0"
+replacement = "the module named for each path in [retired.replacements]"
+
+[retired.replacements]
+"aigp_delivery.ci.changed_files" = "aigp_delivery.ci.integrations.git.changed_files"
+
+[[retired]]
+name = "iam-procedural-facade"
+deprecated_in = "1.1.0"
+removed_in = "2.0.0"
+also = ["the same names re-exported from aigp_delivery.iam"]
+replacement = "the module named for each path in [retired.replacements]"
+
+[retired.replacements]
+"aigp_delivery.iam.compatibility" = "aigp_delivery.iam.lifecycle.IamLifecycleService with aigp_delivery.iam.providers.AwsIamProvider"
+"aigp_delivery.iam.compatibility.lifecycle" = "aigp_delivery.iam.lifecycle.IamLifecycleService with aigp_delivery.iam.providers.AwsIamProvider"
+
+[[retired]]
+name = "testing-legacy-plan-projection"
+deprecated_in = "1.1.0"
+removed_in = "2.0.0"
+also = ["the same names re-exported from aigp_testing"]
+replacement = "the module named for each path in [retired.replacements]"
+
+[retired.replacements]
+"aigp_testing.compatibility" = "aigp_testing.contracts (build CertificationPlan and probes directly)"
+"aigp_testing.compatibility.live_validation" = "aigp_testing.contracts (build CertificationPlan and probes directly)"
+"aigp_testing.compatibility.manifests" = "aigp_testing.contracts (build CertificationPlan and probes directly)"
+
+# D1: one Temporal tree. These submodules re-exported execution.durable.backends.temporal and were
+# deleted in 2.0.0; the durable.temporal package root and its attachment modules stay.
+[[retired]]
+name = "durable-temporal-legacy-tree"
+deprecated_in = "1.1.0"
+removed_in = "2.0.0"
+replacement = "the module named for each path in [retired.replacements]"
+
+[retired.replacements]
+"aigp.execution.durable.temporal.client" = "aigp.execution.durable.backends.temporal"
+"aigp.execution.durable.temporal.codec" = "aigp.execution.durable.backends.temporal (pinned_data_converter, resolve_pinned_aes_key: aigp.execution.durable.temporal)"
+"aigp.execution.durable.temporal.connection" = "aigp.execution.durable.backends.temporal"
+"aigp.execution.durable.temporal.worker" = "aigp.execution.durable.backends.temporal"
+
+# D3: one owner per contract. The duplicate names were the owner's object until 2.0.0 dropped them.
+[[retired]]
+name = "duplicate-contract-definitions"
+deprecated_in = "1.1.0"
+removed_in = "2.0.0"
+replacement = "the owner named for each symbol in [retired.replacements]"
+
+[retired.replacements]
+"aigp.core.control_catalog:DataClassification" = "aigp.control_plane.registry.registration.manifests.DataClassification"
+"aigp.execution.cache.contracts:ImmutableModel" = "aigp.shared.contracts.ImmutableSchema"
+"aigp_testing.publication.supply_chain:ManifestSigner" = "aigp_delivery.cd.integrations.aws.ManifestSigner"
+"aigp_testing.publication.supply_chain:ManifestSignatureVerifier" = "aigp_delivery.cd.integrations.aws.ManifestSignatureVerifier"
+
+# Deleted in 3.0.0: enforcement moved to native AgentCore Gateway and Policy (no SDK interceptors,
+# no per-request budget holds). Budgets are enforced by the scheduled automatic pause (a Cedar forbid).
+[[retired]]
+name = "sdk-gateway-interceptors-and-budget-ledger"
+deprecated_in = "2.0.0"
+removed_in = "3.0.0"
+replacement = "native AgentCore Gateway and Policy; the module named for each path in [retired.replacements]"
+
+[retired.replacements]
+"aigp.shared.gateway_interceptors" = "none in the SDK; AgentCore Gateway passes requests through natively"
+"aigp.shared.identity.integrations.gateway.interceptor" = "native Gateway CUSTOM_JWT inbound authorizer plus AgentCore Policy Cedar rules"
+"aigp.shared.identity.integrations.gateway.lambda_function" = "native Gateway CUSTOM_JWT inbound authorizer plus AgentCore Policy Cedar rules"
+"aigp.shared.identity.integrations.gateway_interceptor" = "native Gateway CUSTOM_JWT inbound authorizer plus AgentCore Policy Cedar rules"
+"aigp.shared.identity.integrations.lambda_function" = "native Gateway CUSTOM_JWT inbound authorizer plus AgentCore Policy Cedar rules"
+"aigp.control_plane.routing.integrations.gateway.interceptor" = "AgentCore Policy Cedar rules on the Gateway target; aigp.control_plane.routing.integrations.gateway.definitions"
+"aigp.control_plane.gateway.integrations.interceptors" = "none in the SDK; AgentCore Policy Cedar rules and Policy guardrail rules"
+"aigp.governance.finops.integrations.gateway" = "native GatewayRateLimit for RPM/TPM; AgentCore Policy guardrail rules; the scheduled automatic pause (Cedar forbid) for budgets"
+"aigp.governance.finops.reservations" = "the scheduled automatic pause (Cedar forbid) for budgets; no per-request holds"
+"aigp.governance.finops.providers.aws.dynamodb" = "the scheduled automatic pause (Cedar forbid) for budgets; no per-request holds"
+"aigp.governance.finops.providers.aws.runtime_processor" = "AgentCore Runtime and Gateway metrics in AWS/Bedrock-AgentCore and Cost Explorer by aigp:use-case-ref"
+"aigp.governance.finops.providers.aws.outbox_processor" = "Cost Explorer by aigp:use-case-ref; no per-request usage ledger"
+"aigp.governance.finops.providers.local.ledger" = "the scheduled automatic pause (Cedar forbid) for budgets; no per-request holds"
+"aigp.governance.finops:BudgetGuard" = "the scheduled automatic pause (Cedar forbid)"
+"aigp.governance.finops:FinOpsController" = "the scheduled automatic pause (Cedar forbid)"
+"aigp.governance.finops:BudgetContention" = "the scheduled automatic pause (Cedar forbid)"
+"aigp.governance.finops:BudgetDenied" = "AgentCore Policy Cedar forbid"
+"aigp.governance.finops:DynamoDBBudgetLedger" = "the scheduled automatic pause (Cedar forbid)"
+"aigp.governance.finops:InMemoryBudgetLedger" = "the scheduled automatic pause (Cedar forbid)"
+"aigp.control_plane.routing:make_interceptor_handler" = "AgentCore Policy Cedar rules on the Gateway target"
+"aigp.control_plane.routing:request_from_event" = "AgentCore Policy Cedar rules on the Gateway target"
+"aigp.control_plane.routing:apply_target" = "AgentCore Policy Cedar rules on the Gateway target"
+"aigp.control_plane.routing:apply_inference_target" = "AgentCore Policy Cedar rules on the Gateway target"
+
+# Deleted in 3.0.0: public names with no importer, caller or test anywhere in the repo (apps, sdk,
+# tests, tools, blueprints, docs), plus the modules and helpers left empty or dead by their removal.
+[[retired]]
+name = "unused-public-names"
+removed_in = "3.0.0"
+paths = [
+  "aigp_delivery.deployment.cleanup.retained",
+  "aigp_delivery.deployment.lifecycle.reconciliation",
+  "aigp_delivery.deployment.lifecycle.rollback",
+  "aigp_delivery.iam.integrations.config",
+  "aigp.control_plane.registry.core.lifecycle",
+  "aigp.control_plane.registry.governance",
+  "aigp.control_plane.registry.governance.service",
+  "aigp.control_plane.registry.marketplace",
+  "aigp.execution.cache.profiles.persistent_exact",
+  "aigp.execution.cache.profiles.standalone",
+  "aigp.execution.durable.backends.protocol",
+  "aigp.execution.durable.backends.temporal.activities",
+  "aigp.execution.durable.backends.temporal.versioning",
+  "aigp.execution.durable.backends.temporal.workflow",
+  "aigp.execution.durable.coordination.concurrency",
+  "aigp.execution.durable.lifecycle.cancellation",
+  "aigp.execution.durable.lifecycle.compensation",
+  "aigp.execution.durable.lifecycle.suspension",
+  "aigp.execution.durable.lifecycle.transitions",
+  "aigp.execution.durable.persistence.transactions",
+  "aigp.execution.inference.providers.bedrock_runtime.compatible",
+  "aigp.governance.evaluation.profiles.preview",
+  "aigp.governance.finops.contracts.ports",
+  "aigp.governance.health.contracts.ports",
+  "aigp.governance.policies.integrations.orchestration",
+  "aigp.governance.policies.profiles.local",
+  "aigp.shared.context.sources.evidence",
+  "aigp.shared.identity.actors.ports",
+  "aigp.shared.identity.authentication.ports",
+  "aigp.shared.prompts.composition.variables",
+  "aigp.shared.prompts.evidence.identity",
+  "aigp.shared.prompts.integrations.agentcore.optimization",
+  "aigp.shared.prompts.lifecycle.rollback",
+  "aigp.shared.prompts.testing",
+  "aigp.shared.prompts.testing.stores",
+]
+symbols = [
+  "aigp_delivery.deployment.rds_snapshots:capture_stack_rds_snapshot_baselines",
+  "aigp.control_plane.gateway.integrations.agentcore_policy:native_policy_references",
+  "aigp.control_plane.gateway.integrations.agentcore_policy:uses_native_agentcore_policy",
+  "aigp.control_plane.gateway.integrations.context_sources:GatewayMCPContextClient",
+  "aigp.control_plane.gateway.targets.inference.client:normalize_model_id",
+  "aigp.control_plane.gateway.targets.inference.client:gateway_model_id",
+  "aigp.control_plane.gateway.targets.inference.client:select_inference_route",
+  "aigp.control_plane.gateway.targets.inference.client:openai_chat_request",
+  "aigp.control_plane.gateway.targets.inference.client:anthropic_messages_request",
+  "aigp.control_plane.gateway.targets.inference.client:openai_responses_request",
+  "aigp.control_plane.gateway.targets.inference.client:converse_response_from_openai",
+  "aigp.control_plane.gateway.targets.inference.client:converse_response_from_anthropic",
+  "aigp.control_plane.gateway.targets.inference.client:converse_response_from_responses",
+  "aigp.control_plane.gateway.targets.inference.client:gateway_sigv4_headers",
+  "aigp.control_plane.registry.ports.providers:RegistryDiscoveryPort",
+  "aigp.control_plane.routing.errors:CircuitOpenError",
+  "aigp.core.capabilities:capabilities_for",
+  "aigp.core.capabilities:AigpPlane",
+  "aigp.execution.cache.coordination.distributed:DistributedFillCoordinator",
+  "aigp.execution.cache.keying.factory:opaque_binary_reference",
+  "aigp.execution.durable.backends.temporal.client:start_workflow_sync",
+  "aigp.execution.durable.contracts.execution:TERMINAL_STATUSES",
+  "aigp.execution.durable.integrations.protocols:FailureClassifier",
+  "aigp.execution.durable.replay.compatibility:LegacyRunnerAdapter",
+  "aigp.execution.inference.clients:get_boto_config",
+  "aigp.execution.inference.clients:bedrock_agentcore_client",
+  "aigp.execution.inference.clients:bedrock_agentcore_control_client",
+  "aigp.execution.inference.invocation.errors:InferenceConfigurationError",
+  "aigp.execution.inference.invocation.errors:InferenceTransportError",
+  "aigp.execution.inference.invocation.errors:InferenceProtocolError",
+  "aigp.execution.memory.contracts.ports:ShortTermMemoryStore",
+  "aigp.execution.memory.providers.local.store:NoOpMemoryStore",
+  "aigp.execution.orchestration.dispatch.deterministic:dispatcher_from_operations",
+  "aigp.execution.runtime.agentcore.providers.adapters:AdapterCall",
+  "aigp.execution.runtime.agentcore.providers.adapters:LambdaInvoke",
+  "aigp.execution.runtime.agentcore.providers.adapters:HttpInvoke",
+  "aigp.execution.runtime.agentcore.providers.adapters:LambdaHostAdapter",
+  "aigp.execution.runtime.agentcore.providers.adapters:HttpContainerHostAdapter",
+  "aigp.governance.evaluation.contracts.protocols:Judge",
+  "aigp.governance.evaluation.integrations.ports:EvaluationArtifactPublisher",
+  "aigp.governance.finops.contracts.models:SHARED_BUDGET_SCOPES",
+  "aigp.governance.finops.contracts.models:BudgetSnapshot",
+  "aigp.governance.finops.integrations.adapters:CANONICAL_COST_DIMENSIONS",
+  "aigp.governance.finops.providers.aws.athena:cur2_bedrock_reconciliation_sql",
+  "aigp.governance.health.integrations.projections:component_from_registry",
+  "aigp.governance.policies.contracts.dogwood:NativeTemporalPolicySpec",
+  "aigp.governance.policies.integrations.observability:NATIVE_TEMPORAL_METRIC_NAMESPACE",
+  "aigp.governance.policies.integrations.observability:NATIVE_TEMPORAL_METRIC_NAME",
+  "aigp.governance.policies.integrations.observability:NATIVE_TEMPORAL_SPAN_ATTRIBUTES",
+  "aigp.shared.config.base:AwsRegionOrEnvironment",
+  "aigp.shared.context.integrations.sources:CallableContextSource",
+  "aigp.shared.contracts.execution.ports:RuntimeHealthHandler",
+  "aigp.shared.contracts.execution.ports:RuntimeInvoker",
+  "aigp.shared.contracts.inference.ports:StreamingInferenceInvoker",
+  "aigp.shared.identity.authorization.ports:ResourceContextResolver",
+  "aigp.shared.identity.authorization.ports:InvocationContextResolver",
+  "aigp.shared.identity.integrations.agentcore.token_vault:DEFAULT_TOKEN_VAULT_ID",
+  "aigp.shared.identity.integrations.gateway.actions:API_INVOKE_ACTION",
+  "aigp.shared.identity.integrations.gateway.actions:mcp_authorization",
+  "aigp.shared.identity.integrations.gateway.actions:http_authorization",
+  "aigp.shared.identity.integrations.gateway.actions:gateway_target_context",
+  "aigp.shared.observability.integrations.aws.lambda_tracing:LAMBDA_ADOT_REQUIRED_ENV",
+  "aigp.shared.prompts.artifacts.models:ResolvedPrompt",
+  "aigp_testing.work_items.preparation:work_plan_from_certification_plan",
+]
+replacement = "none; nothing in the repo used these names"
+
+# Deleted in 3.0.0 with ControlBundle v2: nothing applied the bundle's Bedrock Guardrail refs or temperature_max.
+# The Guardrails switch (guardrails.enabled) stays a control-set field; it renders the Cedar guard_in_* rules.
+[[retired]]
+name = "control-bundle-v1-guardrails-and-temperature"
+removed_in = "3.0.0"
+path = "aigp.core.bundle_guardrails"
+also = ["aigp.core.control_bundle.GuardrailRef", "ControlBundle.guardrails", "ModelRequestLimits.temperature_max"]
+replacement = "AgentCore Policy Cedar guard_in_* rules, switched by the guardrails.enabled control-set field"

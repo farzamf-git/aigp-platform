@@ -1,0 +1,1923 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AIGP hub model routes (native_model_routes.py): one Gateway inference target per route on the shared AIGP demo
+  Gateway, and one application inference profile per (route, use case): a copy of the route's system profile, tagged
+  aigp:use-case-ref and aigp:component = model-route (the tag the Gateway execution role's model statement reaches).
+  A route's target serves exactly its use cases' profiles, so each model call's invocation log names the use case.
+  Access to a route is Gateway target access control (a per-use-case Cedar permit on the route target); the use
+  case's max_tokens forbid scopes to it. Execute adds a route by filling the next empty Route<N> slot and a use case
+  by filling the next empty Route<N>UseCase<M> slot (same template, 4 use cases per route). Each filled use-case
+  slot also gets a fallback profile (the hub fallback model) and one Gateway rule falling back to it. No key, no IAM.
+Parameters:
+  GatewayIdentifier:
+    Type: String
+    AllowedPattern: "^[a-z0-9-]{1,100}$"
+    Description: The shared Gateway (aigp-{environment}-gw-foundation GatewayId).
+  SettingsApplicationId:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,7}$"
+    Description: The Gateway settings AppConfig application (aigp-{environment}-gw-foundation SettingsApplicationId).
+  SettingsEnvironmentId:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,7}$"
+  SettingsDeploymentStrategyId:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,7}$"
+  Route1:
+    Type: String
+    Default: ""
+    # <target name>=<system inference profile ID>=<route max tokens>; empty: no route in this slot.
+    AllowedPattern: "^(aigp-route-[a-z0-9-]{1,40}=[a-z]{2,6}\\.[a-z0-9.:-]{1,200}=[0-9]{1,7})?$"
+  Route1UseCase1:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route1; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route1UseCase2:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route1; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route1UseCase3:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route1; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route1UseCase4:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route1; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route2:
+    Type: String
+    Default: ""
+    # <target name>=<system inference profile ID>=<route max tokens>; empty: no route in this slot.
+    AllowedPattern: "^(aigp-route-[a-z0-9-]{1,40}=[a-z]{2,6}\\.[a-z0-9.:-]{1,200}=[0-9]{1,7})?$"
+  Route2UseCase1:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route2; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route2UseCase2:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route2; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route2UseCase3:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route2; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route2UseCase4:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route2; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route3:
+    Type: String
+    Default: ""
+    # <target name>=<system inference profile ID>=<route max tokens>; empty: no route in this slot.
+    AllowedPattern: "^(aigp-route-[a-z0-9-]{1,40}=[a-z]{2,6}\\.[a-z0-9.:-]{1,200}=[0-9]{1,7})?$"
+  Route3UseCase1:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route3; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route3UseCase2:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route3; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route3UseCase3:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route3; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route3UseCase4:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route3; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route4:
+    Type: String
+    Default: ""
+    # <target name>=<system inference profile ID>=<route max tokens>; empty: no route in this slot.
+    AllowedPattern: "^(aigp-route-[a-z0-9-]{1,40}=[a-z]{2,6}\\.[a-z0-9.:-]{1,200}=[0-9]{1,7})?$"
+  Route4UseCase1:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route4; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route4UseCase2:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route4; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route4UseCase3:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route4; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route4UseCase4:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route4; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route5:
+    Type: String
+    Default: ""
+    # <target name>=<system inference profile ID>=<route max tokens>; empty: no route in this slot.
+    AllowedPattern: "^(aigp-route-[a-z0-9-]{1,40}=[a-z]{2,6}\\.[a-z0-9.:-]{1,200}=[0-9]{1,7})?$"
+  Route5UseCase1:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route5; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route5UseCase2:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route5; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route5UseCase3:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route5; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route5UseCase4:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route5; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route6:
+    Type: String
+    Default: ""
+    # <target name>=<system inference profile ID>=<route max tokens>; empty: no route in this slot.
+    AllowedPattern: "^(aigp-route-[a-z0-9-]{1,40}=[a-z]{2,6}\\.[a-z0-9.:-]{1,200}=[0-9]{1,7})?$"
+  Route6UseCase1:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route6; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route6UseCase2:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route6; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route6UseCase3:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route6; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  Route6UseCase4:
+    Type: String
+    Default: ""
+    # <use-case ID> (use-case:<ID>) of a use case on Route6; empty: no use case in this slot.
+    AllowedPattern: "^([a-z][a-z0-9-]{0,31})?$"
+  FallbackModelId:
+    Type: String
+    Default: ""
+    # The hub fallback model (hub control set models.fallback): a system inference profile ID; empty: no fallback.
+    AllowedPattern: "^([a-z]{2,6}\\.[a-z0-9.:-]{1,200})?$"
+  FallbackStatusCodes:
+    Type: CommaDelimitedList
+    Default: "429,5XX"
+    # models.model_fallback.status_codes. SDK rule R4: a throttle or a server error only, never another 4xx.
+    AllowedPattern: "^(429|5[0-9X]{2})$"
+  FallbackErrors:
+    Type: CommaDelimitedList
+    Default: "CONNECTION_ERROR,FIRST_BYTE_TIMEOUT"
+    # models.model_fallback.errors (gateway-rules-fallback.html triggers).
+    AllowedPattern: "^(CONNECTION_ERROR|FIRST_BYTE_TIMEOUT|UNROUTABLE)$"
+  FallbackFirstByteTimeoutMs:
+    Type: Number
+    Default: 60000
+    MinValue: 50
+    MaxValue: 900000
+    Description: models.model_fallback.first_byte_timeout_ms
+  FallbackCircuitBreaker:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+    Description: models.model_fallback.circuit_breaker
+Conditions:
+  HasFallback: !Not [!Equals [!Ref FallbackModelId, ""]]
+  HasRoute1: !Not [!Equals [!Ref Route1, ""]]
+  HasRoute1UseCase1: !And [!Condition HasRoute1, !Not [!Equals [!Ref Route1UseCase1, ""]]]
+  HasRoute1UseCase2: !And [!Condition HasRoute1, !Not [!Equals [!Ref Route1UseCase2, ""]]]
+  HasRoute1UseCase3: !And [!Condition HasRoute1, !Not [!Equals [!Ref Route1UseCase3, ""]]]
+  HasRoute1UseCase4: !And [!Condition HasRoute1, !Not [!Equals [!Ref Route1UseCase4, ""]]]
+  HasRoute1UseCases: !Or [!Condition HasRoute1UseCase1, !Condition HasRoute1UseCase2, !Condition HasRoute1UseCase3, !Condition HasRoute1UseCase4]
+  HasRoute2: !Not [!Equals [!Ref Route2, ""]]
+  HasRoute2UseCase1: !And [!Condition HasRoute2, !Not [!Equals [!Ref Route2UseCase1, ""]]]
+  HasRoute2UseCase2: !And [!Condition HasRoute2, !Not [!Equals [!Ref Route2UseCase2, ""]]]
+  HasRoute2UseCase3: !And [!Condition HasRoute2, !Not [!Equals [!Ref Route2UseCase3, ""]]]
+  HasRoute2UseCase4: !And [!Condition HasRoute2, !Not [!Equals [!Ref Route2UseCase4, ""]]]
+  HasRoute2UseCases: !Or [!Condition HasRoute2UseCase1, !Condition HasRoute2UseCase2, !Condition HasRoute2UseCase3, !Condition HasRoute2UseCase4]
+  HasRoute3: !Not [!Equals [!Ref Route3, ""]]
+  HasRoute3UseCase1: !And [!Condition HasRoute3, !Not [!Equals [!Ref Route3UseCase1, ""]]]
+  HasRoute3UseCase2: !And [!Condition HasRoute3, !Not [!Equals [!Ref Route3UseCase2, ""]]]
+  HasRoute3UseCase3: !And [!Condition HasRoute3, !Not [!Equals [!Ref Route3UseCase3, ""]]]
+  HasRoute3UseCase4: !And [!Condition HasRoute3, !Not [!Equals [!Ref Route3UseCase4, ""]]]
+  HasRoute3UseCases: !Or [!Condition HasRoute3UseCase1, !Condition HasRoute3UseCase2, !Condition HasRoute3UseCase3, !Condition HasRoute3UseCase4]
+  HasRoute4: !Not [!Equals [!Ref Route4, ""]]
+  HasRoute4UseCase1: !And [!Condition HasRoute4, !Not [!Equals [!Ref Route4UseCase1, ""]]]
+  HasRoute4UseCase2: !And [!Condition HasRoute4, !Not [!Equals [!Ref Route4UseCase2, ""]]]
+  HasRoute4UseCase3: !And [!Condition HasRoute4, !Not [!Equals [!Ref Route4UseCase3, ""]]]
+  HasRoute4UseCase4: !And [!Condition HasRoute4, !Not [!Equals [!Ref Route4UseCase4, ""]]]
+  HasRoute4UseCases: !Or [!Condition HasRoute4UseCase1, !Condition HasRoute4UseCase2, !Condition HasRoute4UseCase3, !Condition HasRoute4UseCase4]
+  HasRoute5: !Not [!Equals [!Ref Route5, ""]]
+  HasRoute5UseCase1: !And [!Condition HasRoute5, !Not [!Equals [!Ref Route5UseCase1, ""]]]
+  HasRoute5UseCase2: !And [!Condition HasRoute5, !Not [!Equals [!Ref Route5UseCase2, ""]]]
+  HasRoute5UseCase3: !And [!Condition HasRoute5, !Not [!Equals [!Ref Route5UseCase3, ""]]]
+  HasRoute5UseCase4: !And [!Condition HasRoute5, !Not [!Equals [!Ref Route5UseCase4, ""]]]
+  HasRoute5UseCases: !Or [!Condition HasRoute5UseCase1, !Condition HasRoute5UseCase2, !Condition HasRoute5UseCase3, !Condition HasRoute5UseCase4]
+  HasRoute6: !Not [!Equals [!Ref Route6, ""]]
+  HasRoute6UseCase1: !And [!Condition HasRoute6, !Not [!Equals [!Ref Route6UseCase1, ""]]]
+  HasRoute6UseCase2: !And [!Condition HasRoute6, !Not [!Equals [!Ref Route6UseCase2, ""]]]
+  HasRoute6UseCase3: !And [!Condition HasRoute6, !Not [!Equals [!Ref Route6UseCase3, ""]]]
+  HasRoute6UseCase4: !And [!Condition HasRoute6, !Not [!Equals [!Ref Route6UseCase4, ""]]]
+  HasRoute6UseCases: !Or [!Condition HasRoute6UseCase1, !Condition HasRoute6UseCase2, !Condition HasRoute6UseCase3, !Condition HasRoute6UseCase4]
+  HasRoute1UseCase1Fallback: !And [!Condition HasRoute1UseCase1, !Condition HasFallback]
+  HasRoute1UseCase2Fallback: !And [!Condition HasRoute1UseCase2, !Condition HasFallback]
+  HasRoute1UseCase3Fallback: !And [!Condition HasRoute1UseCase3, !Condition HasFallback]
+  HasRoute1UseCase4Fallback: !And [!Condition HasRoute1UseCase4, !Condition HasFallback]
+  HasRoute2UseCase1Fallback: !And [!Condition HasRoute2UseCase1, !Condition HasFallback]
+  HasRoute2UseCase2Fallback: !And [!Condition HasRoute2UseCase2, !Condition HasFallback]
+  HasRoute2UseCase3Fallback: !And [!Condition HasRoute2UseCase3, !Condition HasFallback]
+  HasRoute2UseCase4Fallback: !And [!Condition HasRoute2UseCase4, !Condition HasFallback]
+  HasRoute3UseCase1Fallback: !And [!Condition HasRoute3UseCase1, !Condition HasFallback]
+  HasRoute3UseCase2Fallback: !And [!Condition HasRoute3UseCase2, !Condition HasFallback]
+  HasRoute3UseCase3Fallback: !And [!Condition HasRoute3UseCase3, !Condition HasFallback]
+  HasRoute3UseCase4Fallback: !And [!Condition HasRoute3UseCase4, !Condition HasFallback]
+  HasRoute4UseCase1Fallback: !And [!Condition HasRoute4UseCase1, !Condition HasFallback]
+  HasRoute4UseCase2Fallback: !And [!Condition HasRoute4UseCase2, !Condition HasFallback]
+  HasRoute4UseCase3Fallback: !And [!Condition HasRoute4UseCase3, !Condition HasFallback]
+  HasRoute4UseCase4Fallback: !And [!Condition HasRoute4UseCase4, !Condition HasFallback]
+  HasRoute5UseCase1Fallback: !And [!Condition HasRoute5UseCase1, !Condition HasFallback]
+  HasRoute5UseCase2Fallback: !And [!Condition HasRoute5UseCase2, !Condition HasFallback]
+  HasRoute5UseCase3Fallback: !And [!Condition HasRoute5UseCase3, !Condition HasFallback]
+  HasRoute5UseCase4Fallback: !And [!Condition HasRoute5UseCase4, !Condition HasFallback]
+  HasRoute6UseCase1Fallback: !And [!Condition HasRoute6UseCase1, !Condition HasFallback]
+  HasRoute6UseCase2Fallback: !And [!Condition HasRoute6UseCase2, !Condition HasFallback]
+  HasRoute6UseCase3Fallback: !And [!Condition HasRoute6UseCase3, !Condition HasFallback]
+  HasRoute6UseCase4Fallback: !And [!Condition HasRoute6UseCase4, !Condition HasFallback]
+Resources:
+  RoutesProfile:
+    Type: AWS::AppConfig::ConfigurationProfile
+    Properties:
+      ApplicationId: !Ref SettingsApplicationId
+      Name: routes
+      LocationUri: hosted
+      Type: AWS.Freeform
+      Description: Hub model routes list (native_model_routes ModelRoutesRead), written from this stack's Route slots.
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1UseCase1Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute1UseCase1
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route1]], !Ref Route1UseCase1]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route1]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route1UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1UseCase2Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute1UseCase2
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route1]], !Ref Route1UseCase2]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route1]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route1UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1UseCase3Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute1UseCase3
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route1]], !Ref Route1UseCase3]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route1]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route1UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1UseCase4Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute1UseCase4
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route1]], !Ref Route1UseCase4]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route1]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route1UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1Target:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: HasRoute1
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Name: !Select [0, !Split ["=", !Ref Route1]]
+      Description: !Sub
+        - "AIGP hub model route, max ${Cap} tokens per call; each use case's permit and cap name this target"
+        - Cap: !Select [2, !Split ["=", !Ref Route1]]
+      CredentialProviderConfigurations: [{CredentialProviderType: GATEWAY_IAM_ROLE}]
+      TargetConfiguration:
+        Inference:
+          Provider:
+            Endpoint: !Sub "https://bedrock-runtime.${AWS::Region}.${AWS::URLSuffix}"
+            # Exactly this route's use-case profiles (Models: 1 to 100 ModelEntry per operation, CloudFormation
+            # InferenceOperationConfiguration); no Models while the route has no use case yet.
+            Operations:
+              - Path: "/model/{model}/invoke"
+                Models: !If
+                  - HasRoute1UseCases
+                  -
+                    - !If [HasRoute1UseCase1, {Model: !GetAtt Route1UseCase1Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute1UseCase1Fallback, {Model: !GetAtt Route1UseCase1FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute1UseCase2, {Model: !GetAtt Route1UseCase2Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute1UseCase2Fallback, {Model: !GetAtt Route1UseCase2FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute1UseCase3, {Model: !GetAtt Route1UseCase3Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute1UseCase3Fallback, {Model: !GetAtt Route1UseCase3FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute1UseCase4, {Model: !GetAtt Route1UseCase4Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute1UseCase4Fallback, {Model: !GetAtt Route1UseCase4FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                  - !Ref AWS::NoValue
+  Route2UseCase1Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute2UseCase1
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route2]], !Ref Route2UseCase1]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route2]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route2UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route2UseCase2Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute2UseCase2
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route2]], !Ref Route2UseCase2]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route2]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route2UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route2UseCase3Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute2UseCase3
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route2]], !Ref Route2UseCase3]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route2]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route2UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route2UseCase4Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute2UseCase4
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route2]], !Ref Route2UseCase4]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route2]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route2UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route2Target:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: HasRoute2
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Name: !Select [0, !Split ["=", !Ref Route2]]
+      Description: !Sub
+        - "AIGP hub model route, max ${Cap} tokens per call; each use case's permit and cap name this target"
+        - Cap: !Select [2, !Split ["=", !Ref Route2]]
+      CredentialProviderConfigurations: [{CredentialProviderType: GATEWAY_IAM_ROLE}]
+      TargetConfiguration:
+        Inference:
+          Provider:
+            Endpoint: !Sub "https://bedrock-runtime.${AWS::Region}.${AWS::URLSuffix}"
+            # Exactly this route's use-case profiles (Models: 1 to 100 ModelEntry per operation, CloudFormation
+            # InferenceOperationConfiguration); no Models while the route has no use case yet.
+            Operations:
+              - Path: "/model/{model}/invoke"
+                Models: !If
+                  - HasRoute2UseCases
+                  -
+                    - !If [HasRoute2UseCase1, {Model: !GetAtt Route2UseCase1Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute2UseCase1Fallback, {Model: !GetAtt Route2UseCase1FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute2UseCase2, {Model: !GetAtt Route2UseCase2Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute2UseCase2Fallback, {Model: !GetAtt Route2UseCase2FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute2UseCase3, {Model: !GetAtt Route2UseCase3Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute2UseCase3Fallback, {Model: !GetAtt Route2UseCase3FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute2UseCase4, {Model: !GetAtt Route2UseCase4Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute2UseCase4Fallback, {Model: !GetAtt Route2UseCase4FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                  - !Ref AWS::NoValue
+  Route3UseCase1Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute3UseCase1
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route3]], !Ref Route3UseCase1]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route3]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route3UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route3UseCase2Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute3UseCase2
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route3]], !Ref Route3UseCase2]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route3]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route3UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route3UseCase3Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute3UseCase3
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route3]], !Ref Route3UseCase3]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route3]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route3UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route3UseCase4Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute3UseCase4
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route3]], !Ref Route3UseCase4]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route3]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route3UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route3Target:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: HasRoute3
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Name: !Select [0, !Split ["=", !Ref Route3]]
+      Description: !Sub
+        - "AIGP hub model route, max ${Cap} tokens per call; each use case's permit and cap name this target"
+        - Cap: !Select [2, !Split ["=", !Ref Route3]]
+      CredentialProviderConfigurations: [{CredentialProviderType: GATEWAY_IAM_ROLE}]
+      TargetConfiguration:
+        Inference:
+          Provider:
+            Endpoint: !Sub "https://bedrock-runtime.${AWS::Region}.${AWS::URLSuffix}"
+            # Exactly this route's use-case profiles (Models: 1 to 100 ModelEntry per operation, CloudFormation
+            # InferenceOperationConfiguration); no Models while the route has no use case yet.
+            Operations:
+              - Path: "/model/{model}/invoke"
+                Models: !If
+                  - HasRoute3UseCases
+                  -
+                    - !If [HasRoute3UseCase1, {Model: !GetAtt Route3UseCase1Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute3UseCase1Fallback, {Model: !GetAtt Route3UseCase1FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute3UseCase2, {Model: !GetAtt Route3UseCase2Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute3UseCase2Fallback, {Model: !GetAtt Route3UseCase2FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute3UseCase3, {Model: !GetAtt Route3UseCase3Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute3UseCase3Fallback, {Model: !GetAtt Route3UseCase3FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute3UseCase4, {Model: !GetAtt Route3UseCase4Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute3UseCase4Fallback, {Model: !GetAtt Route3UseCase4FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                  - !Ref AWS::NoValue
+  Route4UseCase1Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute4UseCase1
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route4]], !Ref Route4UseCase1]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route4]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route4UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route4UseCase2Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute4UseCase2
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route4]], !Ref Route4UseCase2]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route4]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route4UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route4UseCase3Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute4UseCase3
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route4]], !Ref Route4UseCase3]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route4]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route4UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route4UseCase4Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute4UseCase4
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route4]], !Ref Route4UseCase4]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route4]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route4UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route4Target:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: HasRoute4
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Name: !Select [0, !Split ["=", !Ref Route4]]
+      Description: !Sub
+        - "AIGP hub model route, max ${Cap} tokens per call; each use case's permit and cap name this target"
+        - Cap: !Select [2, !Split ["=", !Ref Route4]]
+      CredentialProviderConfigurations: [{CredentialProviderType: GATEWAY_IAM_ROLE}]
+      TargetConfiguration:
+        Inference:
+          Provider:
+            Endpoint: !Sub "https://bedrock-runtime.${AWS::Region}.${AWS::URLSuffix}"
+            # Exactly this route's use-case profiles (Models: 1 to 100 ModelEntry per operation, CloudFormation
+            # InferenceOperationConfiguration); no Models while the route has no use case yet.
+            Operations:
+              - Path: "/model/{model}/invoke"
+                Models: !If
+                  - HasRoute4UseCases
+                  -
+                    - !If [HasRoute4UseCase1, {Model: !GetAtt Route4UseCase1Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute4UseCase1Fallback, {Model: !GetAtt Route4UseCase1FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute4UseCase2, {Model: !GetAtt Route4UseCase2Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute4UseCase2Fallback, {Model: !GetAtt Route4UseCase2FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute4UseCase3, {Model: !GetAtt Route4UseCase3Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute4UseCase3Fallback, {Model: !GetAtt Route4UseCase3FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute4UseCase4, {Model: !GetAtt Route4UseCase4Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute4UseCase4Fallback, {Model: !GetAtt Route4UseCase4FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                  - !Ref AWS::NoValue
+  Route5UseCase1Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute5UseCase1
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route5]], !Ref Route5UseCase1]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route5]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route5UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route5UseCase2Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute5UseCase2
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route5]], !Ref Route5UseCase2]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route5]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route5UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route5UseCase3Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute5UseCase3
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route5]], !Ref Route5UseCase3]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route5]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route5UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route5UseCase4Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute5UseCase4
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route5]], !Ref Route5UseCase4]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route5]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route5UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route5Target:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: HasRoute5
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Name: !Select [0, !Split ["=", !Ref Route5]]
+      Description: !Sub
+        - "AIGP hub model route, max ${Cap} tokens per call; each use case's permit and cap name this target"
+        - Cap: !Select [2, !Split ["=", !Ref Route5]]
+      CredentialProviderConfigurations: [{CredentialProviderType: GATEWAY_IAM_ROLE}]
+      TargetConfiguration:
+        Inference:
+          Provider:
+            Endpoint: !Sub "https://bedrock-runtime.${AWS::Region}.${AWS::URLSuffix}"
+            # Exactly this route's use-case profiles (Models: 1 to 100 ModelEntry per operation, CloudFormation
+            # InferenceOperationConfiguration); no Models while the route has no use case yet.
+            Operations:
+              - Path: "/model/{model}/invoke"
+                Models: !If
+                  - HasRoute5UseCases
+                  -
+                    - !If [HasRoute5UseCase1, {Model: !GetAtt Route5UseCase1Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute5UseCase1Fallback, {Model: !GetAtt Route5UseCase1FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute5UseCase2, {Model: !GetAtt Route5UseCase2Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute5UseCase2Fallback, {Model: !GetAtt Route5UseCase2FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute5UseCase3, {Model: !GetAtt Route5UseCase3Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute5UseCase3Fallback, {Model: !GetAtt Route5UseCase3FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute5UseCase4, {Model: !GetAtt Route5UseCase4Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute5UseCase4Fallback, {Model: !GetAtt Route5UseCase4FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                  - !Ref AWS::NoValue
+  Route6UseCase1Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute6UseCase1
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route6]], !Ref Route6UseCase1]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route6]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route6UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route6UseCase2Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute6UseCase2
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route6]], !Ref Route6UseCase2]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route6]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route6UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route6UseCase3Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute6UseCase3
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route6]], !Ref Route6UseCase3]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route6]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route6UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route6UseCase4Profile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute6UseCase4
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route6]], !Ref Route6UseCase4]]
+      Description: AIGP hub model route profile of one use case
+      ModelSource:
+        CopyFrom: !Sub
+          - "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${Model}"
+          - Model: !Select [1, !Split ["=", !Ref Route6]]
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route6UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route6Target:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: HasRoute6
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Name: !Select [0, !Split ["=", !Ref Route6]]
+      Description: !Sub
+        - "AIGP hub model route, max ${Cap} tokens per call; each use case's permit and cap name this target"
+        - Cap: !Select [2, !Split ["=", !Ref Route6]]
+      CredentialProviderConfigurations: [{CredentialProviderType: GATEWAY_IAM_ROLE}]
+      TargetConfiguration:
+        Inference:
+          Provider:
+            Endpoint: !Sub "https://bedrock-runtime.${AWS::Region}.${AWS::URLSuffix}"
+            # Exactly this route's use-case profiles (Models: 1 to 100 ModelEntry per operation, CloudFormation
+            # InferenceOperationConfiguration); no Models while the route has no use case yet.
+            Operations:
+              - Path: "/model/{model}/invoke"
+                Models: !If
+                  - HasRoute6UseCases
+                  -
+                    - !If [HasRoute6UseCase1, {Model: !GetAtt Route6UseCase1Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute6UseCase1Fallback, {Model: !GetAtt Route6UseCase1FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute6UseCase2, {Model: !GetAtt Route6UseCase2Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute6UseCase2Fallback, {Model: !GetAtt Route6UseCase2FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute6UseCase3, {Model: !GetAtt Route6UseCase3Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute6UseCase3Fallback, {Model: !GetAtt Route6UseCase3FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute6UseCase4, {Model: !GetAtt Route6UseCase4Profile.InferenceProfileArn}, !Ref AWS::NoValue]
+                    - !If [HasRoute6UseCase4Fallback, {Model: !GetAtt Route6UseCase4FallbackProfile.InferenceProfileArn}, !Ref AWS::NoValue]
+                  - !Ref AWS::NoValue
+  Route1UseCase1FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute1UseCase1Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route1]], !Ref Route1UseCase1, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route1UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1UseCase1Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute1UseCase1Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1011
+      Description: !Sub "${Route1UseCase1}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route1UseCase1Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route1]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route1]], Model: !GetAtt Route1UseCase1FallbackProfile.InferenceProfileArn}
+  Route1UseCase2FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute1UseCase2Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route1]], !Ref Route1UseCase2, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route1UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1UseCase2Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute1UseCase2Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1012
+      Description: !Sub "${Route1UseCase2}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route1UseCase2Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route1]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route1]], Model: !GetAtt Route1UseCase2FallbackProfile.InferenceProfileArn}
+  Route1UseCase3FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute1UseCase3Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route1]], !Ref Route1UseCase3, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route1UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1UseCase3Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute1UseCase3Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1013
+      Description: !Sub "${Route1UseCase3}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route1UseCase3Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route1]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route1]], Model: !GetAtt Route1UseCase3FallbackProfile.InferenceProfileArn}
+  Route1UseCase4FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute1UseCase4Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route1]], !Ref Route1UseCase4, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route1UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route1UseCase4Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute1UseCase4Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1014
+      Description: !Sub "${Route1UseCase4}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route1UseCase4Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route1]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route1]], Model: !GetAtt Route1UseCase4FallbackProfile.InferenceProfileArn}
+  Route2UseCase1FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute2UseCase1Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route2]], !Ref Route2UseCase1, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route2UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route2UseCase1Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute2UseCase1Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1021
+      Description: !Sub "${Route2UseCase1}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route2UseCase1Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route2]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route2]], Model: !GetAtt Route2UseCase1FallbackProfile.InferenceProfileArn}
+  Route2UseCase2FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute2UseCase2Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route2]], !Ref Route2UseCase2, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route2UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route2UseCase2Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute2UseCase2Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1022
+      Description: !Sub "${Route2UseCase2}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route2UseCase2Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route2]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route2]], Model: !GetAtt Route2UseCase2FallbackProfile.InferenceProfileArn}
+  Route2UseCase3FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute2UseCase3Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route2]], !Ref Route2UseCase3, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route2UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route2UseCase3Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute2UseCase3Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1023
+      Description: !Sub "${Route2UseCase3}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route2UseCase3Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route2]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route2]], Model: !GetAtt Route2UseCase3FallbackProfile.InferenceProfileArn}
+  Route2UseCase4FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute2UseCase4Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route2]], !Ref Route2UseCase4, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route2UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route2UseCase4Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute2UseCase4Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1024
+      Description: !Sub "${Route2UseCase4}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route2UseCase4Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route2]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route2]], Model: !GetAtt Route2UseCase4FallbackProfile.InferenceProfileArn}
+  Route3UseCase1FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute3UseCase1Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route3]], !Ref Route3UseCase1, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route3UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route3UseCase1Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute3UseCase1Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1031
+      Description: !Sub "${Route3UseCase1}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route3UseCase1Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route3]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route3]], Model: !GetAtt Route3UseCase1FallbackProfile.InferenceProfileArn}
+  Route3UseCase2FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute3UseCase2Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route3]], !Ref Route3UseCase2, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route3UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route3UseCase2Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute3UseCase2Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1032
+      Description: !Sub "${Route3UseCase2}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route3UseCase2Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route3]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route3]], Model: !GetAtt Route3UseCase2FallbackProfile.InferenceProfileArn}
+  Route3UseCase3FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute3UseCase3Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route3]], !Ref Route3UseCase3, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route3UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route3UseCase3Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute3UseCase3Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1033
+      Description: !Sub "${Route3UseCase3}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route3UseCase3Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route3]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route3]], Model: !GetAtt Route3UseCase3FallbackProfile.InferenceProfileArn}
+  Route3UseCase4FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute3UseCase4Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route3]], !Ref Route3UseCase4, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route3UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route3UseCase4Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute3UseCase4Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1034
+      Description: !Sub "${Route3UseCase4}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route3UseCase4Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route3]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route3]], Model: !GetAtt Route3UseCase4FallbackProfile.InferenceProfileArn}
+  Route4UseCase1FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute4UseCase1Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route4]], !Ref Route4UseCase1, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route4UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route4UseCase1Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute4UseCase1Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1041
+      Description: !Sub "${Route4UseCase1}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route4UseCase1Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route4]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route4]], Model: !GetAtt Route4UseCase1FallbackProfile.InferenceProfileArn}
+  Route4UseCase2FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute4UseCase2Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route4]], !Ref Route4UseCase2, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route4UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route4UseCase2Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute4UseCase2Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1042
+      Description: !Sub "${Route4UseCase2}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route4UseCase2Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route4]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route4]], Model: !GetAtt Route4UseCase2FallbackProfile.InferenceProfileArn}
+  Route4UseCase3FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute4UseCase3Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route4]], !Ref Route4UseCase3, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route4UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route4UseCase3Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute4UseCase3Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1043
+      Description: !Sub "${Route4UseCase3}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route4UseCase3Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route4]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route4]], Model: !GetAtt Route4UseCase3FallbackProfile.InferenceProfileArn}
+  Route4UseCase4FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute4UseCase4Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route4]], !Ref Route4UseCase4, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route4UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route4UseCase4Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute4UseCase4Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1044
+      Description: !Sub "${Route4UseCase4}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route4UseCase4Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route4]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route4]], Model: !GetAtt Route4UseCase4FallbackProfile.InferenceProfileArn}
+  Route5UseCase1FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute5UseCase1Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route5]], !Ref Route5UseCase1, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route5UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route5UseCase1Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute5UseCase1Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1051
+      Description: !Sub "${Route5UseCase1}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route5UseCase1Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route5]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route5]], Model: !GetAtt Route5UseCase1FallbackProfile.InferenceProfileArn}
+  Route5UseCase2FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute5UseCase2Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route5]], !Ref Route5UseCase2, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route5UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route5UseCase2Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute5UseCase2Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1052
+      Description: !Sub "${Route5UseCase2}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route5UseCase2Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route5]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route5]], Model: !GetAtt Route5UseCase2FallbackProfile.InferenceProfileArn}
+  Route5UseCase3FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute5UseCase3Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route5]], !Ref Route5UseCase3, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route5UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route5UseCase3Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute5UseCase3Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1053
+      Description: !Sub "${Route5UseCase3}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route5UseCase3Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route5]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route5]], Model: !GetAtt Route5UseCase3FallbackProfile.InferenceProfileArn}
+  Route5UseCase4FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute5UseCase4Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route5]], !Ref Route5UseCase4, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route5UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route5UseCase4Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute5UseCase4Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1054
+      Description: !Sub "${Route5UseCase4}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route5UseCase4Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route5]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route5]], Model: !GetAtt Route5UseCase4FallbackProfile.InferenceProfileArn}
+  Route6UseCase1FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute6UseCase1Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route6]], !Ref Route6UseCase1, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route6UseCase1}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route6UseCase1Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute6UseCase1Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1061
+      Description: !Sub "${Route6UseCase1}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route6UseCase1Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route6]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route6]], Model: !GetAtt Route6UseCase1FallbackProfile.InferenceProfileArn}
+  Route6UseCase2FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute6UseCase2Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route6]], !Ref Route6UseCase2, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route6UseCase2}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route6UseCase2Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute6UseCase2Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1062
+      Description: !Sub "${Route6UseCase2}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route6UseCase2Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route6]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route6]], Model: !GetAtt Route6UseCase2FallbackProfile.InferenceProfileArn}
+  Route6UseCase3FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute6UseCase3Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route6]], !Ref Route6UseCase3, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route6UseCase3}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route6UseCase3Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute6UseCase3Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1063
+      Description: !Sub "${Route6UseCase3}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route6UseCase3Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route6]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route6]], Model: !GetAtt Route6UseCase3FallbackProfile.InferenceProfileArn}
+  Route6UseCase4FallbackProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: HasRoute6UseCase4Fallback
+    DeletionPolicy: Delete
+    Properties:
+      InferenceProfileName: !Join ["-", [!Select [0, !Split ["=", !Ref Route6]], !Ref Route6UseCase4, fb]]
+      Description: AIGP hub model fallback profile of one use case
+      ModelSource:
+        CopyFrom: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${FallbackModelId}"
+      Tags:
+        - {Key: "aigp:use-case-ref", Value: !Sub "use-case:${Route6UseCase4}"}
+        - {Key: "aigp:lob", Value: demo}
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: model-route}
+  Route6UseCase4Rule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    Condition: HasRoute6UseCase4Fallback
+    Properties:
+      GatewayIdentifier: !Ref GatewayIdentifier
+      Priority: 1064
+      Description: !Sub "${Route6UseCase4}: hub model fallback"
+      Conditions:
+        - MatchModels: {AnyOf: [{Value: !GetAtt Route6UseCase4Profile.InferenceProfileArn, Operator: StringEquals}]}
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: !Select [0, !Split ["=", !Ref Route6]]
+              Fallback:
+                TriggerOn: {StatusCodes: !Ref FallbackStatusCodes, Errors: !Ref FallbackErrors}
+                FirstByteTimeoutMilliseconds: !Ref FallbackFirstByteTimeoutMs
+                CircuitBreaker: {Mode: !Ref FallbackCircuitBreaker}
+                TargetFallback:
+                  - {TargetName: !Select [0, !Split ["=", !Ref Route6]], Model: !GetAtt Route6UseCase4FallbackProfile.InferenceProfileArn}
+Outputs:
+  # The slot values, so a host.py run keeps what the Console's Execute step filled (inputs_from "output:").
+  Route1:
+    Condition: HasRoute1
+    Value: !Ref Route1
+  Route1UseCase1:
+    Condition: HasRoute1UseCase1
+    Value: !Ref Route1UseCase1
+  Route1UseCase2:
+    Condition: HasRoute1UseCase2
+    Value: !Ref Route1UseCase2
+  Route1UseCase3:
+    Condition: HasRoute1UseCase3
+    Value: !Ref Route1UseCase3
+  Route1UseCase4:
+    Condition: HasRoute1UseCase4
+    Value: !Ref Route1UseCase4
+  Route2:
+    Condition: HasRoute2
+    Value: !Ref Route2
+  Route2UseCase1:
+    Condition: HasRoute2UseCase1
+    Value: !Ref Route2UseCase1
+  Route2UseCase2:
+    Condition: HasRoute2UseCase2
+    Value: !Ref Route2UseCase2
+  Route2UseCase3:
+    Condition: HasRoute2UseCase3
+    Value: !Ref Route2UseCase3
+  Route2UseCase4:
+    Condition: HasRoute2UseCase4
+    Value: !Ref Route2UseCase4
+  Route3:
+    Condition: HasRoute3
+    Value: !Ref Route3
+  Route3UseCase1:
+    Condition: HasRoute3UseCase1
+    Value: !Ref Route3UseCase1
+  Route3UseCase2:
+    Condition: HasRoute3UseCase2
+    Value: !Ref Route3UseCase2
+  Route3UseCase3:
+    Condition: HasRoute3UseCase3
+    Value: !Ref Route3UseCase3
+  Route3UseCase4:
+    Condition: HasRoute3UseCase4
+    Value: !Ref Route3UseCase4
+  Route4:
+    Condition: HasRoute4
+    Value: !Ref Route4
+  Route4UseCase1:
+    Condition: HasRoute4UseCase1
+    Value: !Ref Route4UseCase1
+  Route4UseCase2:
+    Condition: HasRoute4UseCase2
+    Value: !Ref Route4UseCase2
+  Route4UseCase3:
+    Condition: HasRoute4UseCase3
+    Value: !Ref Route4UseCase3
+  Route4UseCase4:
+    Condition: HasRoute4UseCase4
+    Value: !Ref Route4UseCase4
+  Route5:
+    Condition: HasRoute5
+    Value: !Ref Route5
+  Route5UseCase1:
+    Condition: HasRoute5UseCase1
+    Value: !Ref Route5UseCase1
+  Route5UseCase2:
+    Condition: HasRoute5UseCase2
+    Value: !Ref Route5UseCase2
+  Route5UseCase3:
+    Condition: HasRoute5UseCase3
+    Value: !Ref Route5UseCase3
+  Route5UseCase4:
+    Condition: HasRoute5UseCase4
+    Value: !Ref Route5UseCase4
+  Route6:
+    Condition: HasRoute6
+    Value: !Ref Route6
+  Route6UseCase1:
+    Condition: HasRoute6UseCase1
+    Value: !Ref Route6UseCase1
+  Route6UseCase2:
+    Condition: HasRoute6UseCase2
+    Value: !Ref Route6UseCase2
+  Route6UseCase3:
+    Condition: HasRoute6UseCase3
+    Value: !Ref Route6UseCase3
+  Route6UseCase4:
+    Condition: HasRoute6UseCase4
+    Value: !Ref Route6UseCase4
+  RoutesProfileId:
+    Value: !GetAtt RoutesProfile.ConfigurationProfileId
+  # AIGP_MODEL_ROUTES for the Console (native_model_routes.KEYS), one JSON object.
+  ModelRoutesConfig:
+    Value: !Sub '{"application_id":"${SettingsApplicationId}","environment_id":"${SettingsEnvironmentId}","profile_id":"${RoutesProfile.ConfigurationProfileId}","strategy_id":"${SettingsDeploymentStrategyId}","stack_name":"${AWS::StackName}"}'
+  Route1UseCase1ProfileArn:
+    Condition: HasRoute1UseCase1
+    Description: The Route1UseCase1 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route1UseCase1Profile.InferenceProfileArn
+  Route1UseCase2ProfileArn:
+    Condition: HasRoute1UseCase2
+    Description: The Route1UseCase2 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route1UseCase2Profile.InferenceProfileArn
+  Route1UseCase3ProfileArn:
+    Condition: HasRoute1UseCase3
+    Description: The Route1UseCase3 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route1UseCase3Profile.InferenceProfileArn
+  Route1UseCase4ProfileArn:
+    Condition: HasRoute1UseCase4
+    Description: The Route1UseCase4 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route1UseCase4Profile.InferenceProfileArn
+  Route2UseCase1ProfileArn:
+    Condition: HasRoute2UseCase1
+    Description: The Route2UseCase1 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route2UseCase1Profile.InferenceProfileArn
+  Route2UseCase2ProfileArn:
+    Condition: HasRoute2UseCase2
+    Description: The Route2UseCase2 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route2UseCase2Profile.InferenceProfileArn
+  Route2UseCase3ProfileArn:
+    Condition: HasRoute2UseCase3
+    Description: The Route2UseCase3 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route2UseCase3Profile.InferenceProfileArn
+  Route2UseCase4ProfileArn:
+    Condition: HasRoute2UseCase4
+    Description: The Route2UseCase4 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route2UseCase4Profile.InferenceProfileArn
+  Route3UseCase1ProfileArn:
+    Condition: HasRoute3UseCase1
+    Description: The Route3UseCase1 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route3UseCase1Profile.InferenceProfileArn
+  Route3UseCase2ProfileArn:
+    Condition: HasRoute3UseCase2
+    Description: The Route3UseCase2 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route3UseCase2Profile.InferenceProfileArn
+  Route3UseCase3ProfileArn:
+    Condition: HasRoute3UseCase3
+    Description: The Route3UseCase3 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route3UseCase3Profile.InferenceProfileArn
+  Route3UseCase4ProfileArn:
+    Condition: HasRoute3UseCase4
+    Description: The Route3UseCase4 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route3UseCase4Profile.InferenceProfileArn
+  Route4UseCase1ProfileArn:
+    Condition: HasRoute4UseCase1
+    Description: The Route4UseCase1 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route4UseCase1Profile.InferenceProfileArn
+  Route4UseCase2ProfileArn:
+    Condition: HasRoute4UseCase2
+    Description: The Route4UseCase2 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route4UseCase2Profile.InferenceProfileArn
+  Route4UseCase3ProfileArn:
+    Condition: HasRoute4UseCase3
+    Description: The Route4UseCase3 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route4UseCase3Profile.InferenceProfileArn
+  Route4UseCase4ProfileArn:
+    Condition: HasRoute4UseCase4
+    Description: The Route4UseCase4 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route4UseCase4Profile.InferenceProfileArn
+  Route5UseCase1ProfileArn:
+    Condition: HasRoute5UseCase1
+    Description: The Route5UseCase1 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route5UseCase1Profile.InferenceProfileArn
+  Route5UseCase2ProfileArn:
+    Condition: HasRoute5UseCase2
+    Description: The Route5UseCase2 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route5UseCase2Profile.InferenceProfileArn
+  Route5UseCase3ProfileArn:
+    Condition: HasRoute5UseCase3
+    Description: The Route5UseCase3 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route5UseCase3Profile.InferenceProfileArn
+  Route5UseCase4ProfileArn:
+    Condition: HasRoute5UseCase4
+    Description: The Route5UseCase4 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route5UseCase4Profile.InferenceProfileArn
+  Route6UseCase1ProfileArn:
+    Condition: HasRoute6UseCase1
+    Description: The Route6UseCase1 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route6UseCase1Profile.InferenceProfileArn
+  Route6UseCase2ProfileArn:
+    Condition: HasRoute6UseCase2
+    Description: The Route6UseCase2 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route6UseCase2Profile.InferenceProfileArn
+  Route6UseCase3ProfileArn:
+    Condition: HasRoute6UseCase3
+    Description: The Route6UseCase3 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route6UseCase3Profile.InferenceProfileArn
+  Route6UseCase4ProfileArn:
+    Condition: HasRoute6UseCase4
+    Description: The Route6UseCase4 use case's own application inference profile (its ModelRouteModelArn).
+    Value: !GetAtt Route6UseCase4Profile.InferenceProfileArn
+  Route1UseCase1FallbackProfileArn:
+    Condition: HasRoute1UseCase1Fallback
+    Description: The Route1UseCase1 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route1UseCase1FallbackProfile.InferenceProfileArn
+  Route1UseCase2FallbackProfileArn:
+    Condition: HasRoute1UseCase2Fallback
+    Description: The Route1UseCase2 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route1UseCase2FallbackProfile.InferenceProfileArn
+  Route1UseCase3FallbackProfileArn:
+    Condition: HasRoute1UseCase3Fallback
+    Description: The Route1UseCase3 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route1UseCase3FallbackProfile.InferenceProfileArn
+  Route1UseCase4FallbackProfileArn:
+    Condition: HasRoute1UseCase4Fallback
+    Description: The Route1UseCase4 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route1UseCase4FallbackProfile.InferenceProfileArn
+  Route2UseCase1FallbackProfileArn:
+    Condition: HasRoute2UseCase1Fallback
+    Description: The Route2UseCase1 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route2UseCase1FallbackProfile.InferenceProfileArn
+  Route2UseCase2FallbackProfileArn:
+    Condition: HasRoute2UseCase2Fallback
+    Description: The Route2UseCase2 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route2UseCase2FallbackProfile.InferenceProfileArn
+  Route2UseCase3FallbackProfileArn:
+    Condition: HasRoute2UseCase3Fallback
+    Description: The Route2UseCase3 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route2UseCase3FallbackProfile.InferenceProfileArn
+  Route2UseCase4FallbackProfileArn:
+    Condition: HasRoute2UseCase4Fallback
+    Description: The Route2UseCase4 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route2UseCase4FallbackProfile.InferenceProfileArn
+  Route3UseCase1FallbackProfileArn:
+    Condition: HasRoute3UseCase1Fallback
+    Description: The Route3UseCase1 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route3UseCase1FallbackProfile.InferenceProfileArn
+  Route3UseCase2FallbackProfileArn:
+    Condition: HasRoute3UseCase2Fallback
+    Description: The Route3UseCase2 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route3UseCase2FallbackProfile.InferenceProfileArn
+  Route3UseCase3FallbackProfileArn:
+    Condition: HasRoute3UseCase3Fallback
+    Description: The Route3UseCase3 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route3UseCase3FallbackProfile.InferenceProfileArn
+  Route3UseCase4FallbackProfileArn:
+    Condition: HasRoute3UseCase4Fallback
+    Description: The Route3UseCase4 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route3UseCase4FallbackProfile.InferenceProfileArn
+  Route4UseCase1FallbackProfileArn:
+    Condition: HasRoute4UseCase1Fallback
+    Description: The Route4UseCase1 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route4UseCase1FallbackProfile.InferenceProfileArn
+  Route4UseCase2FallbackProfileArn:
+    Condition: HasRoute4UseCase2Fallback
+    Description: The Route4UseCase2 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route4UseCase2FallbackProfile.InferenceProfileArn
+  Route4UseCase3FallbackProfileArn:
+    Condition: HasRoute4UseCase3Fallback
+    Description: The Route4UseCase3 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route4UseCase3FallbackProfile.InferenceProfileArn
+  Route4UseCase4FallbackProfileArn:
+    Condition: HasRoute4UseCase4Fallback
+    Description: The Route4UseCase4 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route4UseCase4FallbackProfile.InferenceProfileArn
+  Route5UseCase1FallbackProfileArn:
+    Condition: HasRoute5UseCase1Fallback
+    Description: The Route5UseCase1 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route5UseCase1FallbackProfile.InferenceProfileArn
+  Route5UseCase2FallbackProfileArn:
+    Condition: HasRoute5UseCase2Fallback
+    Description: The Route5UseCase2 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route5UseCase2FallbackProfile.InferenceProfileArn
+  Route5UseCase3FallbackProfileArn:
+    Condition: HasRoute5UseCase3Fallback
+    Description: The Route5UseCase3 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route5UseCase3FallbackProfile.InferenceProfileArn
+  Route5UseCase4FallbackProfileArn:
+    Condition: HasRoute5UseCase4Fallback
+    Description: The Route5UseCase4 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route5UseCase4FallbackProfile.InferenceProfileArn
+  Route6UseCase1FallbackProfileArn:
+    Condition: HasRoute6UseCase1Fallback
+    Description: The Route6UseCase1 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route6UseCase1FallbackProfile.InferenceProfileArn
+  Route6UseCase2FallbackProfileArn:
+    Condition: HasRoute6UseCase2Fallback
+    Description: The Route6UseCase2 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route6UseCase2FallbackProfile.InferenceProfileArn
+  Route6UseCase3FallbackProfileArn:
+    Condition: HasRoute6UseCase3Fallback
+    Description: The Route6UseCase3 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route6UseCase3FallbackProfile.InferenceProfileArn
+  Route6UseCase4FallbackProfileArn:
+    Condition: HasRoute6UseCase4Fallback
+    Description: The Route6UseCase4 use case's own fallback profile (its rule's fallback; the cost rollup meters it).
+    Value: !GetAtt Route6UseCase4FallbackProfile.InferenceProfileArn
+  FallbackModelId:
+    Description: The hub fallback model these fallback profiles copy (the cost rollup prices their tokens at it).
+    Value: !Ref FallbackModelId

@@ -1,0 +1,14 @@
+# Model profiles for AIGP's own agents (the Console assistant among them). This file owns their model IDs and
+# max_tokens (value-owners.yaml assistant-model-profile); they are inference profile IDs of their own, not read from
+# the hub catalog. No stack parameter overrides them. Load fails closed when max_tokens is below a model's
+# min_max_tokens in model-limits.yaml (aigp_agents/config.py load_profile).
+# Declared env override: AIGP_AGENTS_GATEWAY_URL sends model calls through the AgentCore Gateway inference
+# target instead of Bedrock Runtime. `fallback` is used only when the primary is refused before any
+# inference ran (error codes below); a dispatched call is never retried.
+# No temperature: the current Claude models on Bedrock refuse it (Converse ValidationException). An
+# optional `temperature` is sent only where set, for a model that accepts it.
+[profiles.assistive]
+primary = "us.anthropic.claude-haiku-5-5"
+fallback = "us.anthropic.claude-opus-5-5"
+max_tokens = 2048
+fallback_on = ["AccessDeniedException", "ResourceNotFoundException", "ModelNotReadyException"]

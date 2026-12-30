@@ -1,0 +1,43 @@
+# T10.2 universal Guardrail (Control): one retained Guardrail and its retained version, encrypted with the Console
+# key, every filter strength from the hub catalog parameters. No IAM and no new key.
+let guardrails = Resources.*[ Type == 'AWS::Bedrock::Guardrail' ]
+let versions = Resources.*[ Type == 'AWS::Bedrock::GuardrailVersion' ]
+let guardrail_count = count(%guardrails)
+
+rule one_guardrail_encrypted_with_the_console_key {
+    %guardrail_count == 1
+    %guardrails.Properties.KmsKeyArn.Ref == 'ConsoleKeyArn'
+    some %guardrails.Properties.Tags[*].Key == 'aigp:system'
+    %guardrails.Properties.Tags[ Key == 'aigp:component' ].Value == 'guardrail'
+}
+
+# Deleting a Guardrail deletes its versions, and the signed head may still pin one.
+rule the_guardrail_and_its_versions_are_retained {
+    %guardrails.DeletionPolicy == 'Retain'
+    %guardrails.UpdateReplacePolicy == 'Retain'
+    %versions !empty
+    %versions[*] {
+        DeletionPolicy == 'Retain'
+        UpdateReplacePolicy == 'Retain'
+        Properties.GuardrailIdentifier.'Fn::GetAtt' == 'Guardrail.GuardrailId'
+    }
+}
+
+# The hub catalog owns every strength (demo.toml from_hub, no defaults): no literal strength in the template.
+rule every_filter_strength_comes_from_the_hub_catalog {
+    let filters = %guardrails.Properties.ContentPolicyConfig.FiltersConfig[*]
+    %filters !empty
+    some %filters.Type == 'PROMPT_ATTACK'
+    %filters[ Type == 'PROMPT_ATTACK' ] {
+        InputStrength.Ref == 'GuardrailPromptAttackStrength'
+        OutputStrength == 'NONE'  # Bedrock accepts only NONE for the prompt attack output
+    }
+    %filters[ Type != 'PROMPT_ATTACK' ] {
+        InputStrength.Ref == 'GuardrailContentFilterStrength'
+        OutputStrength.Ref == 'GuardrailContentFilterStrength'
+    }
+}
+
+rule no_key_and_no_iam {
+    Resources.*[ Type in ['AWS::KMS::Key', 'AWS::IAM::Role', 'AWS::IAM::Policy', 'AWS::IAM::ManagedPolicy'] ] empty
+}

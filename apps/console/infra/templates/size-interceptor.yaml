@@ -1,0 +1,114 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AIGP request-size interceptor (owner decision 1): the one custom Gateway REQUEST interceptor, a per-client
+  request-size cap and the model request limits (AppConfig limits profile), both fail closed. The foundation attaches the `live` alias; the Gateway execution role invokes it.
+Parameters:
+  PermissionsBoundaryArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:iam::[0-9]{12}:policy/[A-Za-z0-9+=,.@_/-]+$"
+  # The environment key (demo: the gw-key stack's key); it encrypts the function's log group.
+  PlatformEncryptionKeyArn:
+    Type: String
+    AllowedPattern: "^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[a-f0-9-]{36}$"
+  GatewayName:
+    Type: String
+    MaxLength: 48
+    AllowedPattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+  # The Console Lambda artifact (the same zip the foundation's settings extension runs).
+  CodeBucket:
+    Type: String
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+  CodeKey:
+    Type: String
+    MinLength: 1
+    MaxLength: 1024
+  CodeObjectVersion:
+    Type: String
+    MinLength: 1
+    MaxLength: 1024
+  # AIGP_REQUEST_SIZE_CAPS: JSON client_id -> bytes, "*" the default. No cap for a client refuses (fail closed).
+  RequestSizeCapsJson:
+    Type: String
+    MinLength: 2
+    MaxLength: 4096
+  # Edition switch (production/hardening.toml infra): the bundle edition sets it.
+  LogRetentionDays:
+    Type: Number
+    AllowedValues: [7, 30]
+Conditions:
+  HasPermissionsBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, ""]]
+Resources:
+  SizeInterceptorLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${GatewayName}-size"
+      RetentionInDays: !Ref LogRetentionDays
+      KmsKeyId: !Ref PlatformEncryptionKeyArn
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: gateway-request}
+        - {Key: aigp:asset-group, Value: shared}
+  SizeInterceptorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      PermissionsBoundary: !If [HasPermissionsBoundary, !Ref PermissionsBoundaryArn, !Ref "AWS::NoValue"]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: NativeLogging
+        - PolicyName: RequestLimitsRead
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: gateway-request}
+        - {Key: aigp:asset-group, Value: shared}
+  SizeInterceptorFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: SizeInterceptorLog
+    Properties:
+      FunctionName: !Sub "${GatewayName}-size"
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: aigp_console_api.providers.aws.size_interceptor.handler
+      Role: !GetAtt SizeInterceptorRole.Arn
+      Code: {S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey, S3ObjectVersion: !Ref CodeObjectVersion}
+      Timeout: 10
+      MemorySize: 256
+      Environment:
+        Variables:
+          AIGP_CONSOLE_AUTH_MODE: oidc  # every function packaging aigp_console_api (check_cfn A1)
+          AIGP_REQUEST_SIZE_CAPS: !Ref RequestSizeCapsJson
+          # The request limits: the foundation's settings application and its limits profile, by name (the
+          # foundation deploys after this stack, so its IDs are not inputs here).
+          AIGP_LIMITS_APPLICATION: !Sub "${GatewayName}-settings"
+          AIGP_LIMITS_ENVIRONMENT: live
+          AIGP_LIMITS_PROFILE: limits
+      Tags:
+        - {Key: aigp:system, Value: aigp}
+        - {Key: aigp:component, Value: gateway-request}
+        - {Key: aigp:asset-group, Value: shared}
+  # A new version on every code or settings change; the alias moves to it (resolved per call by the Gateway).
+  SizeInterceptorVersion:
+    Type: AWS::Lambda::Version
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      FunctionName: !Ref SizeInterceptorFunction
+      Description: !Sub "${CodeObjectVersion} ${RequestSizeCapsJson}"
+  SizeInterceptorAlias:
+    Type: AWS::Lambda::Alias
+    Properties:
+      FunctionName: !Ref SizeInterceptorFunction
+      FunctionVersion: !GetAtt SizeInterceptorVersion.Version
+      Name: live
+Outputs:
+  # Unqualified: the Gateway execution role grants <arn>:* (its versions and aliases).
+  SizeInterceptorFunctionArn:
+    Value: !GetAtt SizeInterceptorFunction.Arn
+  # The foundation's RequestInterceptorLambdaArn.
+  SizeInterceptorAliasArn:
+    Value: !Ref SizeInterceptorAlias

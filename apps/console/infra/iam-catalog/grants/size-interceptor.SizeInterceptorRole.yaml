@@ -1,0 +1,14 @@
+# SizeInterceptorRole grants (size-interceptor.yaml), rendered by tools/iam_render.py when host.py plans the stack.
+# The interceptor reads its own environment (caps) and the AppConfig limits document; it writes logs only.
+role: size-interceptor.SizeInterceptorRole
+policies:
+  NativeLogging:
+    - Requirement: aigp.observability.emit
+      Action: [logs:CreateLogStream, logs:PutLogEvents]
+      Resource: !GetAtt SizeInterceptorLog.Arn
+  # The request limits (size_interceptor.limits_for): the foundation's limits profile, read by name, so the IDs in the
+  # configuration ARN are not known here (the foundation deploys after this stack). Read-only, this account and Region.
+  RequestLimitsRead:
+    - Requirement: app.execution.size-interceptor.request-limits
+      Action: [appconfig:StartConfigurationSession, appconfig:GetLatestConfiguration]
+      Resource: !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/*/environment/*/configuration/*"

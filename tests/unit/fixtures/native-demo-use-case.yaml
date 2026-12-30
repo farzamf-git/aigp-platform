@@ -1,0 +1,515 @@
+# Native demo use case fixture for the use-case guard (tests/unit/test_check_cfn.py): a copy of
+# github.com/aigp-foundations/simple-rag infra/simple-rag.yaml (22 Dec 2026). One use-case key, no boundary, managed KB.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  simple-rag use case (use-case:simple-rag): one AgentCore Runtime agent (direct code deployment) that
+  answers from one Bedrock managed knowledge base. One use-case KMS key encrypts the artifact bucket and
+  the knowledge base. The shared Cognito pool and the shared Gateway are inherited, never created here.
+  Deploy twice: first without RuntimeCodeVersionId (bucket, key, knowledge base), then with the version
+  ID of the uploaded code zip (adds the Runtime).
+
+Parameters:
+  UseCaseRef:
+    Type: String
+    Default: use-case:simple-rag
+    AllowedPattern: "^use-case:[a-z][a-z0-9-]{0,31}$"
+  AigpEnvironment:
+    Type: String
+    Default: demo
+    AllowedPattern: "^[a-z][a-z0-9-]{1,15}$"
+    Description: The aigp:environment tag.
+  AigpStage:
+    Type: String
+    Default: prod
+    AllowedPattern: "^[a-z][a-z0-9-]{1,15}$"
+    Description: The aigp:stage tag (the demo environment acts as the Prod stage).
+  PoolIssuer:
+    Type: String
+    AllowedPattern: "^https://cognito-idp\\.[a-z0-9-]+\\.amazonaws\\.com/[A-Za-z0-9_-]+$"
+    Description: The shared identity stack output Issuer.
+  RuntimeAllowedClientId:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{1,128}$"
+    Description: >-
+      The shared identity stack output GatewayRuntimeClientId: the Gateway calls the Runtime target with
+      this client's token, so it is the only client the Runtime accepts.
+  RuntimeAllowedScope:
+    Type: String
+    AllowedPattern: "^\\S+/runtime$"
+    Description: The shared identity stack output GatewayRuntimeScope.
+  GatewayId:
+    Type: String
+    AllowedPattern: "^[a-z0-9-]{1,100}$"
+    Description: The shared Gateway ID. The Runtime accepts only requests that came through it.
+  ModelId:
+    Type: String
+    AllowedPattern: "^[a-z]{2,6}\\.[a-z0-9.-]+$"
+    Description: >-
+      The cross-Region inference profile ID the agent calls; must equal model_id in
+      config/model_profiles/<profile>.toml.
+  CodeKey:
+    Type: String
+    Default: code/simple-rag.zip
+    AllowedPattern: "^code/[A-Za-z0-9._-]+\\.zip$"
+  RuntimeCodeVersionId:
+    Type: String
+    Default: ""
+    Description: >-
+      S3 version ID of the uploaded code zip. Empty on the first deploy (no Runtime yet).
+  DeletionProtectionThreshold:
+    Type: Number
+    Default: 15
+    MinValue: 0
+    MaxValue: 100
+    Description: Maximum percentage of indexed documents one sync may delete.
+
+Conditions:
+  HasCode: !Not [!Equals [!Ref RuntimeCodeVersionId, ""]]
+
+Resources:
+  UseCaseKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub "${UseCaseRef} ${AigpEnvironment} use-case key (artifact bucket, knowledge base)"
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnableAccountAdministration
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+            Action: "kms:*"
+            Resource: "*"
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: use-case-key}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyID: !GetAtt UseCaseKey.Arn
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: artifacts}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  ArtifactBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArtifactBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt ArtifactBucket.Arn
+              - !Sub "${ArtifactBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # Reads only published/ and metadata/ (the documents), never code/.
+  KnowledgeBaseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: simple-rag knowledge base service role.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: !Sub "bedrock.${AWS::URLSuffix}"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/*"
+      Policies:
+        - PolicyName: knowledge-base-source
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ListDocumentPrefixes
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt ArtifactBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix: ["published/*", "metadata/*"]
+              - Sid: ReadDocuments
+                Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                Resource:
+                  - !Sub "${ArtifactBucket.Arn}/published/*"
+                  - !Sub "${ArtifactBucket.Arn}/metadata/*"
+              - Sid: DecryptDocuments
+                Effect: Allow
+                Action: [kms:Decrypt, kms:DescribeKey]
+                Resource: !GetAtt UseCaseKey.Arn
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub "s3.${AWS::Region}.${AWS::URLSuffix}"
+              - Sid: EncryptKnowledgeBaseData
+                Effect: Allow
+                Action: [kms:Decrypt, kms:DescribeKey, kms:GenerateDataKey]
+                Resource: !GetAtt UseCaseKey.Arn
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: knowledge-base}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  KnowledgeBase:
+    Type: AWS::Bedrock::KnowledgeBase
+    Properties:
+      Name: !Sub "simple-rag-${AigpEnvironment}-knowledge"
+      Description: simple-rag managed knowledge base.
+      RoleArn: !GetAtt KnowledgeBaseRole.Arn
+      KnowledgeBaseConfiguration:
+        Type: MANAGED
+        ManagedKnowledgeBaseConfiguration:
+          EmbeddingModelType: MANAGED
+          ServerSideEncryptionConfiguration:
+            KmsKeyArn: !GetAtt UseCaseKey.Arn
+      Tags:
+        aigp:project: AIGP
+        aigp:owner: build
+        aigp:managed-by: cloudformation
+        aigp:capability: use-case
+        aigp:component: knowledge-base
+        aigp:environment: !Ref AigpEnvironment
+        aigp:stage: !Ref AigpStage
+        aigp:use-case-ref: !Ref UseCaseRef
+
+  KnowledgeBaseSource:
+    Type: AWS::Bedrock::DataSource
+    Properties:
+      Name: !Sub "simple-rag-${AigpEnvironment}-source"
+      Description: simple-rag documents under published/ in the artifact bucket.
+      KnowledgeBaseId: !Ref KnowledgeBase
+      DataDeletionPolicy: RETAIN
+      DataSourceConfiguration:
+        Type: MANAGED_KNOWLEDGE_BASE_CONNECTOR
+        ManagedKnowledgeBaseConnectorConfiguration:
+          DeletionProtectionConfiguration:
+            DeletionProtectionStatus: ENABLED
+            DeletionProtectionThreshold: !Ref DeletionProtectionThreshold
+          ConnectorParameters:
+            type: S3
+            version: "1"
+            connectionConfiguration:
+              bucketName: !Ref ArtifactBucket
+              bucketOwnerAccountId: !Ref AWS::AccountId
+            filterConfiguration:
+              inclusionPrefixes: [published/]
+              maxFileSizeInMegaBytes: "50"
+            metadataFilesPrefix: metadata/
+            aclEnabled: false
+
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: simple-rag Runtime execution role.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: !Sub "bedrock-agentcore.${AWS::URLSuffix}"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"
+      Policies:
+        - PolicyName: runtime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadCode
+                Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                Resource: !Sub "${ArtifactBucket.Arn}/${CodeKey}"
+              - Sid: DecryptCode
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: !GetAtt UseCaseKey.Arn
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub "s3.${AWS::Region}.${AWS::URLSuffix}"
+              - Sid: RetrieveFromKnowledgeBase
+                Effect: Allow
+                Action: bedrock:Retrieve
+                Resource: !GetAtt KnowledgeBase.KnowledgeBaseArn
+              - Sid: InvokeInferenceProfile
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"
+              # The profile routes to the foundation model in its destination Regions; only through it.
+              - Sid: InvokeModelThroughProfile
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/*"
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*"
+              - Sid: Traces
+                Effect: Allow
+                Action: [xray:PutTraceSegments, xray:PutTelemetryRecords]
+                Resource: "*"
+              - Sid: Metrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: bedrock-agentcore
+              - Sid: WorkloadIdentity
+                Effect: Allow
+                Action: bedrock-agentcore:GetWorkloadAccessToken
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default"
+                  - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default/workload-identity/*"
+              - Sid: WorkloadIdentityForPoolJwt
+                Effect: Allow
+                Action: bedrock-agentcore:GetWorkloadAccessTokenForJWT
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default"
+                  - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:workload-identity-directory/default/workload-identity/*"
+                Condition:
+                  StringEquals:
+                    bedrock-agentcore:InboundJwtClaim/iss: !Ref PoolIssuer
+              - Sid: DenyInvokeForUser
+                Effect: Deny
+                Action: bedrock-agentcore:InvokeAgentRuntimeForUser
+                Resource: "*"
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: runtime}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  Runtime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Condition: HasCode
+    Properties:
+      AgentRuntimeName: !Sub "simple_rag_${AigpEnvironment}"
+      Description: simple-rag agent (Retrieve, then answer with citations).
+      RoleArn: !GetAtt RuntimeRole.Arn
+      AgentRuntimeArtifact:
+        CodeConfiguration:
+          Code:
+            S3:
+              Bucket: !Ref ArtifactBucket
+              Prefix: !Ref CodeKey
+              VersionId: !Ref RuntimeCodeVersionId
+          EntryPoint: [opentelemetry-instrument, main.py]
+          Runtime: PYTHON_3_12
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      ProtocolConfiguration: HTTP
+      AuthorizerConfiguration:
+        CustomJWTAuthorizer:
+          DiscoveryUrl: !Sub "${PoolIssuer}/.well-known/openid-configuration"
+          # Cognito access tokens carry client_id and no aud, so AllowedAudience would refuse every call.
+          AllowedClients: [!Ref RuntimeAllowedClientId]
+          AllowedScopes: [!Ref RuntimeAllowedScope]
+          # Only through the shared Gateway, so no caller skips its policies and rate limits.
+          AllowedWorkloadConfiguration:
+            HostingEnvironments:
+              - Arn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${GatewayId}"
+      EnvironmentVariables:
+        SIMPLE_RAG_KNOWLEDGE_BASE_ID: !Ref KnowledgeBase
+      Tags:
+        aigp:project: AIGP
+        aigp:owner: build
+        aigp:managed-by: cloudformation
+        aigp:capability: use-case
+        aigp:component: runtime
+        aigp:environment: !Ref AigpEnvironment
+        aigp:stage: !Ref AigpStage
+        aigp:use-case-ref: !Ref UseCaseRef
+
+  # End-to-end observability: the Runtime's application logs go to this stack's log group, its traces to
+  # X-Ray; every part carries the use-case tag (aigp Control's candidate check row `observability`).
+  RuntimeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aigp/${AigpEnvironment}/simple-rag/runtime"
+      RetentionInDays: 30
+      KmsKeyId: !GetAtt UseCaseKey.Arn
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: observability}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  RuntimeLogSource:
+    Type: AWS::Logs::DeliverySource
+    Condition: HasCode
+    Properties:
+      Name: !Sub "simple-rag-${AigpEnvironment}-runtime-logs"
+      LogType: APPLICATION_LOGS
+      ResourceArn: !GetAtt Runtime.AgentRuntimeArn
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: observability}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  RuntimeTraceSource:
+    Type: AWS::Logs::DeliverySource
+    Condition: HasCode
+    Properties:
+      Name: !Sub "simple-rag-${AigpEnvironment}-runtime-traces"
+      LogType: TRACES
+      ResourceArn: !GetAtt Runtime.AgentRuntimeArn
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: observability}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  RuntimeLogDestination:
+    Type: AWS::Logs::DeliveryDestination
+    Condition: HasCode
+    Properties:
+      Name: !Sub "simple-rag-${AigpEnvironment}-runtime-logs"
+      DestinationResourceArn: !GetAtt RuntimeLogGroup.Arn
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: observability}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  RuntimeTraceDestination:
+    Type: AWS::Logs::DeliveryDestination
+    Condition: HasCode
+    Properties:
+      Name: !Sub "simple-rag-${AigpEnvironment}-runtime-traces"
+      DeliveryDestinationType: XRAY
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: observability}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  RuntimeLogDelivery:
+    Type: AWS::Logs::Delivery
+    Condition: HasCode
+    Properties:
+      DeliverySourceName: !Ref RuntimeLogSource
+      DeliveryDestinationArn: !GetAtt RuntimeLogDestination.Arn
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: observability}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+  RuntimeTraceDelivery:
+    Type: AWS::Logs::Delivery
+    Condition: HasCode
+    # One delivery at a time per source account (CloudWatch Logs refuses concurrent delivery writes).
+    DependsOn: RuntimeLogDelivery
+    Properties:
+      DeliverySourceName: !Ref RuntimeTraceSource
+      DeliveryDestinationArn: !GetAtt RuntimeTraceDestination.Arn
+      Tags:
+        - {Key: aigp:project, Value: AIGP}
+        - {Key: aigp:owner, Value: build}
+        - {Key: aigp:managed-by, Value: cloudformation}
+        - {Key: aigp:capability, Value: use-case}
+        - {Key: aigp:component, Value: observability}
+        - {Key: aigp:environment, Value: !Ref AigpEnvironment}
+        - {Key: aigp:stage, Value: !Ref AigpStage}
+        - {Key: aigp:use-case-ref, Value: !Ref UseCaseRef}
+
+Outputs:
+  ArtifactBucketName:
+    Description: Upload the code zip under code/ and documents under published/.
+    Value: !Ref ArtifactBucket
+  KnowledgeBaseId:
+    Value: !Ref KnowledgeBase
+  DataSourceId:
+    Value: !GetAtt KnowledgeBaseSource.DataSourceId
+  UseCaseKeyArn:
+    Value: !GetAtt UseCaseKey.Arn
+  RuntimeArn:
+    Condition: HasCode
+    Description: The Gateway target's agentcoreRuntime.arn.
+    Value: !GetAtt Runtime.AgentRuntimeArn

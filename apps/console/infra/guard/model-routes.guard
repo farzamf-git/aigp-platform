@@ -1,0 +1,38 @@
+# hub model routes: each route is a Gateway inference target on the Gateway IAM role, naming a tagged application
+# inference profile; the stack holds no key and no IAM.
+let targets = Resources.*[ Type == 'AWS::BedrockAgentCore::GatewayTarget' ]
+let profiles = Resources.*[ Type == 'AWS::Bedrock::ApplicationInferenceProfile' ]
+
+rule routes_are_inference_targets_on_the_gateway_role {
+    %targets !empty
+    %targets[*] {
+        Properties.TargetConfiguration.Inference exists
+        Properties.CredentialProviderConfigurations[*].CredentialProviderType == 'GATEWAY_IAM_ROLE'
+    }
+}
+
+rule route_profiles_carry_the_model_route_tag {
+    %profiles !empty
+    %profiles[*] {
+        Properties.ModelSource.CopyFrom exists
+        some Properties.Tags[*].Value == 'model-route'
+    }
+}
+
+rule no_key_and_no_iam {
+    Resources.*[ Type in ['AWS::KMS::Key', 'AWS::IAM::Role', 'AWS::IAM::Policy', 'AWS::IAM::ManagedPolicy'] ] empty
+}
+
+# Each use case's fallback rule falls back on its own route's target to a profile of that same use case (1B, exact
+# FinOps): never across routes, never a system profile.
+let rules = Resources.*[ Type == 'AWS::BedrockAgentCore::GatewayRule' ]
+
+rule fallback_rules_stay_on_their_route when %rules !empty {
+    %rules[*] {
+        Properties.Conditions[*].MatchModels.AnyOf[*].Operator == 'StringEquals'
+        Properties.Actions[*].RouteToTarget.StaticRoute.Fallback.TargetFallback[*] {
+            TargetName exists
+            Model exists
+        }
+    }
+}

@@ -1,0 +1,93 @@
+/* Boxed page layout (approved mock /tmp/aigp-ui-mock.html): AWS palette, plane colours from PlaneTheme.css. */
+.aigp-boxed-page { --box-line: #414d5c; --box-div: #2a3644; --box-alt: #192534; --box-muted: #a4abb7; --box-action: #539fe5; position: relative; }
+.aigp-box-tools { display: flex; justify-content: flex-end; gap: 8px; margin: -8px 0 4px; }
+.aigp-box-tools button {
+  all: unset; cursor: pointer; color: var(--box-action); font-weight: 700; font-size: 14px; padding: 4px 10px; border-radius: 16px;
+}
+.aigp-box-tools button:hover { background: #172d36; }
+@media (prefers-reduced-motion: reduce) { .aigp-box-chev { transition: none; } }
+.aigp-box-tools button:focus-visible, .aigp-box > summary:focus-visible { outline: 2px solid var(--box-action); outline-offset: 2px; }
+
+.aigp-box-section { margin-top: 28px; }
+.aigp-box-section > h2, .aigp-open-box > h2 { font-size: 15px; line-height: 1.4; margin: 0 0 10px; display: flex; align-items: baseline; gap: 8px; }
+.aigp-box-section > h2 small, .aigp-open-box > h2 small { font-weight: 400; color: var(--box-muted); font-size: 13px; }
+.aigp-box-stack { display: flex; flex-direction: column; gap: 16px; }
+
+/* DESIGN.md: a 4px plane accent on the left of every outer container. */
+.aigp-open-box, .aigp-box { border-left: 4px solid var(--plane-color, #232f3e) !important; }
+.aigp-open-box { border: 1px solid var(--box-line); border-radius: 8px; background: #161d26; padding: 14px 16px 16px; margin: 16px 0 0; }
+
+.aigp-box { position: relative; border: 1px solid var(--box-line); border-radius: 8px; background: #161d26; }
+/* Neighbouring boxes never share a tint. */
+.aigp-box-stack > .aigp-box:nth-child(even), .aigp-box-stack > :nth-child(even) > .aigp-box { background: var(--box-alt); }
+.aigp-box > summary {
+  list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 11px 16px; padding-right: 180px; border-radius: 8px; min-height: 24px;
+}
+.aigp-box > summary::-webkit-details-marker { display: none; }
+.aigp-box > summary:hover { background: rgba(0, 108, 224, .04); }
+.aigp-box[open] > summary { border-bottom: 1px solid var(--box-div); border-radius: 8px 8px 0 0; }
+.aigp-box-chev { width: 8px; height: 8px; border-right: 2px solid var(--box-muted); border-bottom: 2px solid var(--box-muted);
+  transform: rotate(-45deg); transition: transform .18s cubic-bezier(.2, .8, .2, 1); margin: 0 4px 0 2px; flex: none; }
+.aigp-box[open] .aigp-box-chev { transform: rotate(45deg); }
+.aigp-box-title { font-weight: 700; }
+.aigp-box-summary { color: var(--box-muted); min-width: 0; flex: 1 1 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aigp-box-action { position: absolute; top: 7px; right: 12px; max-width: 170px; }
+.aigp-box-body { padding: 14px 16px 16px 40px; }
+@media (max-width: 700px) {
+  .aigp-box > summary { padding-right: 16px; }
+  .aigp-box-action { position: static; padding: 0 16px 8px 40px; max-width: none; }
+  .aigp-box-body { padding-left: 16px; }
+}
+
+.aigp-chip {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px;
+  border: 1px solid currentColor; white-space: nowrap; line-height: 18px; color: var(--box-muted, #a4abb7); background: #161d26;
+}
+.aigp-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.aigp-chip[data-tone="ok"] { color: #7ef1a8; background: #17361b; }
+.aigp-chip[data-tone="warn"] { color: #f1cb7e; background: #363417; }
+.aigp-chip[data-tone="err"] { color: #f17e7e; background: #361717; }
+.aigp-chip[data-tone="info"] { color: #539fe5; background: #172d36; }
+
+.aigp-kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.aigp-kpi { border: 1px solid var(--box-div); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.aigp-kpi span { color: var(--box-muted); font-size: 13px; }
+.aigp-kpi strong { font-size: 20px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.aigp-kpi[data-tone="ok"] strong { color: #7ef1a8; }
+.aigp-kpi[data-tone="warn"] strong { color: #f1cb7e; }
+.aigp-kpi[data-tone="err"] strong { color: #f17e7e; }
+.aigp-box-counter { color: var(--box-muted, #a4abb7); font-weight: 400; margin-left: 4px; }
+.onboarding-use-case { display: block; margin-top: 16px; }
+/* Owner decision 25 Dec: plain white page background (no pattern, gradient or switcher); cards keep the light border and a soft shadow. */
+.enterprise-console .console-content, .aigp-boxed-page { background: #161d26; }
+.aigp-box, .aigp-open-box { box-shadow: 0 1px 2px rgb(15 20 26 / 6%), 0 1px 3px rgb(15 20 26 / 4%); }
+.aigp-box[data-tone="act"] { border-left-color: #539fe5 !important; }
+.aigp-box[data-tone="done"] { border-left-color: #3eea7d !important; }
+.aigp-box[data-tone="attention"] { border-left-color: #eab13e !important; }
+.aigp-box[data-tone="live"] { border-left-color: #232f3e !important; }
+/* A Cloudscape container inside a box: the box is the frame, so its header stays on white (link contrast, AA). */
+.enterprise-console .console-content .aigp-box .aigp-box-body [class*="awsui_root_14iqq"] > [class*="awsui_content-wrapper_"] > [class*="awsui_header_14iqq"] { background: #161d26 !important; }
+.aigp-box-head-action { flex: none; margin-left: auto; }
+
+/* Catalogue record side panel (A26): the whole record beside the table. */
+.catalogue-record-panel { position: fixed; top: 56px; right: 0; bottom: 0; width: min(480px, 100vw); overflow: auto; z-index: 1000;
+  padding: 20px; background: #161d26; border-left: 1px solid var(--box-line);
+  box-shadow: -4px 0 12px rgba(0, 0, 0, 0.12); }
+
+/* Tables inside a box (owner 28 Dec): normal cell padding on the first column, action buttons on one row. */
+.aigp-box-body table th:first-child, .aigp-box-body table td:first-child,
+.aigp-open-box table th:first-child, .aigp-open-box table td:first-child { padding-left: 12px !important; }
+.aigp-box-body table td:last-child [class*="awsui_horizontal_"],
+.aigp-open-box table td:last-child [class*="awsui_horizontal_"] { flex-wrap: nowrap !important; }
+.aigp-box-body table td:last-child, .aigp-open-box table td:last-child { white-space: nowrap; }
+.aigp-box-body table td:last-child button, .aigp-box-body table td:last-child button *,
+.aigp-open-box table td:last-child button, .aigp-open-box table td:last-child button * { white-space: nowrap !important; }
+
+/* DetailPanel: a row's read-only label / value panel. Tint from the theme's category colours, dark fallbacks. */
+.aigp-detail-panel { background: var(--aigp-detail-soft, rgba(255, 255, 255, .04)); border-left: 3px solid var(--plane-color, #8c8c94);
+  border-radius: 0 6px 6px 0; padding: 8px 12px 10px 16px; margin: 4px 0 0; }
+.aigp-detail-row { display: grid; grid-template-columns: 180px 1fr; gap: 8px; padding: 4px 0; overflow-wrap: anywhere; }
+[data-plane="control"] .aigp-detail-panel { --aigp-detail-soft: var(--aigp-cat-control-soft, rgba(157, 120, 222, .14)); }
+[data-plane="build"] .aigp-detail-panel { --aigp-detail-soft: var(--aigp-cat-build-soft, rgba(64, 180, 186, .14)); }
+[data-plane="execute"] .aigp-detail-panel { --aigp-detail-soft: var(--aigp-cat-execute-soft, rgba(230, 140, 60, .14)); }

@@ -1,0 +1,42 @@
+# SettingsExtensionRole grants (shared-services.yaml), rendered by tools/iam_render.py when host.py plans the stack.
+# Owners as in console.ConsoleApiRole.yaml: actions from the IAM catalog, Sid, Resource, Condition and If here.
+role: shared-services.SettingsExtensionRole
+policies:
+  SettingsApply:
+    - Sid: NativeLogging
+      Requirement: aigp.observability.emit
+      Action: [logs:CreateLogStream, logs:PutLogEvents]
+      Resource: !GetAtt SettingsExtensionLog.Arn
+    - Sid: ApplyEnginePolicies
+      Requirement: app.execution.settings-extension.apply
+      Action: [bedrock-agentcore:CreatePolicy, bedrock-agentcore:UpdatePolicy, bedrock-agentcore:DeletePolicy,
+               bedrock-agentcore:GetPolicy, bedrock-agentcore:ListPolicies, bedrock-agentcore:GetPolicyEngine]
+      Resource: [!GetAtt GatewayPolicyEngine.PolicyEngineArn, !Sub "${GatewayPolicyEngine.PolicyEngineArn}/policy/*"]
+    # CreatePolicy/UpdatePolicy also authorize the Cedar scope on the Gateway and validate against it (policy-publish).
+    - Sid: ScopePoliciesAndRateEntriesToTheGateway
+      Requirement: app.execution.settings-extension.apply
+      Action: [bedrock-agentcore:ManageResourceScopedPolicy, bedrock-agentcore:GetGateway,
+               bedrock-agentcore:InvokeGateway, bedrock-agentcore:ListGatewayTargets,
+               bedrock-agentcore:GetGatewayRateLimit, bedrock-agentcore:UpdateGatewayRateLimit,
+               bedrock-agentcore:CreateGatewayRateLimit,
+               bedrock-agentcore:ListGatewayRateLimits]
+      Resource:  # the active slot's Gateway (slot A may be retired from the stack)
+        - !If [SlotB, !GetAtt GatewayB.GatewayArn, !GetAtt Gateway.GatewayArn]
+        - !If [SlotB, !Sub "${GatewayB.GatewayArn}/*", !Sub "${Gateway.GatewayArn}/*"]
+    - Sid: ActiveGatewayRecord  # the active Gateway and engine record (gateway_binding.py), read only
+      Requirement: app.execution.settings-extension.apply
+      Action: ssm:GetParameter
+      Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GatewayActiveParameter}"
+    - Sid: ReadSettingsVersions
+      Requirement: app.execution.settings-extension.apply
+      Action: [appconfig:GetHostedConfigurationVersion, appconfig:ListHostedConfigurationVersions]
+      Resource:
+        - !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${SettingsApplication.ApplicationId}"
+        - !Sub "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${SettingsApplication.ApplicationId}/configurationprofile/*"
+    - Sid: EncryptExactPolicyEngineContext
+      Requirement: aigp.config.kms-use
+      KeyRow: external/gateway-policy-engine
+      Resource: !Ref PlatformEncryptionKeyArn
+      Condition:
+        StringEquals:
+          kms:EncryptionContext:aws:bedrock-agentcore-policy:policy-engine-arn: !GetAtt GatewayPolicyEngine.PolicyEngineArn

@@ -1,0 +1,101 @@
+# Use-case stack rules (native demo design): every use-case stack the executor deploys by hand, both the
+# dedicated-services fragment and a native use case (one Strands agent on Runtime, a Bedrock managed Knowledge Base,
+# one use-case key in the stack). Every role the stack creates takes the environment's permissions boundary
+# (aigp-<env>-boundary, which the executor requires); the rules check what the stack itself creates: shared
+# identity and Gateway inherited, encryption, denied actions, tags.
+let roles = Resources.*[ Type == 'AWS::IAM::Role' ]
+let keys = Resources.*[ Type == 'AWS::KMS::Key' ]
+let runtimes = Resources.*[ Type == 'AWS::BedrockAgentCore::Runtime' ]
+let memories = Resources.*[ Type == 'AWS::BedrockAgentCore::Memory' ]
+let managed_knowledge_bases = Resources.*[
+    Type == 'AWS::Bedrock::KnowledgeBase'
+    Properties.KnowledgeBaseConfiguration.Type == 'MANAGED'
+]
+let vector_buckets = Resources.*[ Type == 'AWS::S3Vectors::VectorBucket' ]
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+let allows = %roles.Properties.Policies[*].PolicyDocument.Statement[ Effect == 'Allow' ]
+let tagged = Resources.*[ Type in ['AWS::IAM::Role', 'AWS::KMS::Key'] ]
+
+# Shared identity and the shared Gateway are inherited, never created by a use case.
+rule inherits_shared_identity_and_gateway {
+    Resources.*[ Type == 'AWS::Cognito::UserPool' ] empty
+    Resources.*[ Type == 'AWS::Cognito::UserPoolClient' ] empty
+    Resources.*[ Type == 'AWS::BedrockAgentCore::Gateway' ] empty
+}
+
+# One key per use case: the stack creates at most one (or takes the use case's key as a parameter), rotated.
+rule at_most_one_rotated_use_case_key when %keys !empty {
+    let key_count = count(%keys)
+    %key_count <= 1
+    %keys.Properties.EnableKeyRotation == true
+}
+
+# Inbound calls need a pool JWT from the allowed client. Cognito access tokens carry client_id and no aud,
+# so an AllowedAudience check would refuse every access token.
+rule runtime_requires_a_pool_jwt when %runtimes !empty {
+    %runtimes.Properties.AuthorizerConfiguration.CustomJWTAuthorizer.DiscoveryUrl exists
+    %runtimes.Properties.AuthorizerConfiguration.CustomJWTAuthorizer.AllowedClients exists
+    %runtimes.Properties.AuthorizerConfiguration.CustomJWTAuthorizer.AllowedAudience !exists
+    # Gateway traffic only (resource-requirements GatewayTarget compatibility, runtime-oauth.html).
+    %runtimes.Properties.AuthorizerConfiguration.CustomJWTAuthorizer.AllowedWorkloadConfiguration.HostingEnvironments exists
+}
+
+# Encryption: memory, managed knowledge bases and vector buckets name a customer managed key; buckets encrypt.
+rule memory_is_encrypted_with_a_key when %memories !empty {
+    %memories.Properties.EncryptionKeyArn exists
+}
+
+rule managed_knowledge_base_is_encrypted_with_a_key when %managed_knowledge_bases !empty {
+    %managed_knowledge_bases.Properties.KnowledgeBaseConfiguration.ManagedKnowledgeBaseConfiguration.ServerSideEncryptionConfiguration.KmsKeyArn exists
+}
+
+rule vectors_encrypted_with_a_key when %vector_buckets !empty {
+    %vector_buckets.Properties.EncryptionConfiguration.SseType == 'aws:kms'
+    %vector_buckets.Properties.EncryptionConfiguration.KmsKeyArn exists
+}
+
+rule buckets_are_encrypted when %buckets !empty {
+    %buckets.Properties.BucketEncryption.ServerSideEncryptionConfiguration[*].ServerSideEncryptionByDefault.SSEAlgorithm exists
+}
+
+# The hub's denied IAM actions (demo-hub-v*.json denied_iam_actions; tests/unit/test_check_cfn.py pins this list
+# equal to the hub) and a full wildcard are never allowed to a role the use case creates.
+rule roles_allow_no_hub_denied_action when %allows !empty {
+    %allows[*] {
+        Action[*] !in ['*', 'iam:*', 'iam:CreateUser', 'iam:CreateAccessKey', 'iam:DeleteRolePermissionsBoundary',
+                       'iam:PutRolePermissionsBoundary', 'kms:ScheduleKeyDeletion', 'cognito-idp:UpdateUserPool',
+                       'cognito-idp:DeleteUserPool', 'bedrock-agentcore:UpdateGateway', 'bedrock-agentcore:DeleteGateway']
+    }
+}
+
+# Cost and teardown attribution: every role and key carries the use case's aigp:use-case-ref tag.
+rule roles_and_keys_carry_the_use_case_tag when %tagged !empty {
+    %tagged[*] {
+        some Properties.Tags[*].Key == 'aigp:use-case-ref'
+    }
+}
+
+# End-to-end observability (W5c): every Runtime delivers APPLICATION_LOGS to a log group and TRACES to X-Ray, and
+# the log group, delivery sources, destinations and deliveries carry the use case's tag. Control's candidate check
+# row `observability` (native_stack_checks.py) checks the same and also links each source to its Runtime.
+let log_groups = Resources.*[ Type == 'AWS::Logs::LogGroup' ]
+let log_sources = Resources.*[ Type == 'AWS::Logs::DeliverySource' Properties.LogType == 'APPLICATION_LOGS' ]
+let trace_sources = Resources.*[ Type == 'AWS::Logs::DeliverySource' Properties.LogType == 'TRACES' ]
+let trace_destinations = Resources.*[ Type == 'AWS::Logs::DeliveryDestination'
+                                      Properties.DeliveryDestinationType == 'XRAY' ]
+let log_destinations = Resources.*[ Type == 'AWS::Logs::DeliveryDestination'
+                                    Properties.DestinationResourceArn exists ]
+let deliveries = Resources.*[ Type == 'AWS::Logs::Delivery' ]
+let delivery_parts = Resources.*[ Type in ['AWS::Logs::LogGroup', 'AWS::Logs::DeliverySource',
+                                           'AWS::Logs::DeliveryDestination', 'AWS::Logs::Delivery'] ]
+rule runtime_delivers_logs_and_traces when %runtimes !empty {
+    %log_groups !empty
+    %log_sources !empty
+    %trace_sources !empty
+    %trace_destinations !empty
+    %log_destinations !empty
+    %deliveries !empty
+    %delivery_parts[*] {
+        some Properties.Tags[*].Key == 'aigp:use-case-ref'
+    }
+}

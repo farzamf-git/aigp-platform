@@ -1,0 +1,13 @@
+/* AgentPanel: an AI agent's advice, set apart from deterministic results and from the blue act-here sections by its own
+   magenta: the AWS Architecture Icons category colour #C925D1 (Developer Tools and Database), border and accent only. */
+.agent-panel { border: 1px solid #d849df; box-shadow: inset 4px 0 0 #d849df; background: #361736;
+  border-radius: 8px; padding: 12px 16px 12px 20px; display: grid; gap: 8px; }
+.agent-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.agent-panel-steps { margin: 0; padding-inline-start: 20px; font-size: 13px; }
+.agent-panel-steps li + li { margin-top: 2px; }
+.agent-panel-typing { margin: 0; white-space: pre-wrap; }
+.agent-panel-typing::after { content: "▍"; animation: agent-caret 1s steps(1) infinite; }
+.agent-panel-citations { margin: 4px 0 0; padding-inline-start: 20px; }
+.agent-panel-citations .dropped code { text-decoration: line-through; }
+@keyframes agent-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .agent-panel-typing::after { animation: none; } }

@@ -1,0 +1,62 @@
+/* Universal controls: typed tables beside the JSON of the same value (DESIGN.md, Configuration studios). */
+.universal-tab-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.universal-studio { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); gap: 24px; align-items: start; }
+.universal-typed { min-width: 0; display: grid; gap: 20px; }
+.universal-json { min-width: 0; display: grid; gap: 12px; padding: 16px; background: #192534; border: 1px solid #414d5c; border-radius: 6px; position: sticky; top: 12px; }
+.universal-json textarea, .universal-json textarea[class] { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace !important; font-size: 12px !important; line-height: 1.6; caret-color: #539fe5; }
+.universal-json p { font-size: 12px; line-height: 1.6; margin: 0; color: #a4abb7; max-width: 60ch; }
+.universal-code { margin: 0; padding: 12px; background: #161d26; border: 1px solid #414d5c; border-radius: 4px; font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: 12px; line-height: 1.6; overflow: auto; max-height: 320px; }
+.universal-arn { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; word-break: break-all; }
+.universal-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+@media (max-width: 1000px) { .universal-studio { grid-template-columns: minmax(0, 1fr); } .universal-json { position: static; } }
+.agent-recommendations { margin: 0; padding-left: 20px; display: grid; gap: 4px; max-width: 75ch; }
+.spoke-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start; }
+/* Control boxes (A13, A21): banner, one note style, sub-headings, the ? help and the label with its code name. */
+.control-banner { padding: 9px 12px; background: #172d36; border-left: 4px solid #539fe5; border-radius: 6px; }
+.control-note { padding: 8px 12px; background: #171736; border: 1px dashed #8c8c94; border-radius: 6px; color: #a4abb7; }
+.control-sub { margin: 12px 0 2px; font-size: 14px; font-weight: 700; }
+.control-subd { color: #a4abb7; font-size: 13px; margin: 0 0 4px; }
+.control-field b { display: block; }
+.control-field code { color: #a4abb7; font-size: 13.5px; word-break: break-word; }
+.control-q { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #539fe5;
+  color: #539fe5; font-weight: 700; font-size: 11px; margin-left: 6px; vertical-align: middle; }
+.control-q:focus-visible { outline: 2px solid #539fe5; outline-offset: 2px; }
+.control-kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 8px; }
+.control-kv > span:nth-child(odd) { color: #a4abb7; }
+.control-live { margin-top: 6px; padding: 10px 12px; border-left: 4px solid #232f3e; background: #171736; border-radius: 6px; }
+/* Control boxes by category (owner mock, Dark palette): the colours come from PlaneTheme.css, with dark fallbacks. */
+.control-cat[data-cat="access"] { --cat: var(--aigp-cat-access, #539fe5); --cat-soft: var(--aigp-cat-access-soft, #1d2a3a); }
+.control-cat[data-cat="ops"] { --cat: var(--aigp-cat-ops, #3fb950); --cat-soft: var(--aigp-cat-ops-soft, #1a2b1f); }
+.control-cat[data-cat="delivery"] { --cat: var(--aigp-cat-delivery, #f07178); --cat-soft: var(--aigp-cat-delivery-soft, #2e1c1f); }
+.control-cat[data-cat="platform"] { --cat: var(--aigp-cat-platform, #b392f0); --cat-soft: var(--aigp-cat-platform-soft, #261f35); }
+.control-cat-pill { display: inline-block; padding: 3px 12px; border-radius: 999px; background: var(--cat); color: #0f141a; font-weight: 700; }
+.control-cat > details.aigp-box { border-left: 5px solid var(--cat) !important; }
+.control-cat > details.aigp-box > summary { background: var(--cat-soft); }
+.control-cat > details.aigp-box .aigp-box-title::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--cat); vertical-align: middle; }
+.control-spokes > .control-cat > h3 { border-left: 4px solid var(--cat); padding-left: 8px; }
+.control-hub-hash { display: block; color: var(--box-muted, #8d99a8); font-size: 13.5px; font-family: "SFMono-Regular", Consolas, monospace; word-break: break-all; }
+/* The layer table (native, so a row can open a full-width panel under it). */
+.control-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.control-table th { text-align: left; font-weight: 700; padding: 8px 10px; border-bottom: 1px solid var(--box-line, #414d5c); }
+.control-table td { padding: 8px 10px; vertical-align: top; border-bottom: 1px solid var(--box-div, #2a3441); }
+.control-table tr.control-tightened > td { background: var(--aigp-tightened-soft, #2b2416); }
+.control-table tr.control-panel-row > td { padding: 0 10px 10px 28px; }
+.control-row-panel { display: grid; gap: 8px; padding: 10px 12px; background: var(--cat-soft, #1d2a3a); border-left: 3px solid var(--cat, #539fe5); border-radius: 4px; }
+.control-row-panel .control-kv > span:nth-child(odd) { font-weight: 600; }
+.control-expand { all: unset; cursor: pointer; width: 16px; margin-right: 4px; color: var(--cat, #539fe5); }
+.control-expand:focus-visible { outline: 2px solid var(--cat, #539fe5); outline-offset: 2px; }
+.control-source { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.control-source[data-source="tightened"] { color: var(--aigp-tightened, #ffc069); background: var(--aigp-tightened-soft, #2b2416); border: 1px solid var(--aigp-tightened, #ffc069); }
+.control-source[data-source="hub"] { color: var(--aigp-from-hub, #9ccaff); background: var(--aigp-from-hub-soft, #1d2a3a); border: 1px solid var(--aigp-from-hub, #9ccaff); }
+.control-row-panel .control-live { margin: 0; padding: 0; border: 0; background: none; }
+
+/* The Console assistant's own limits: last row, greyed out (owner 28 Dec). */
+.control-table tr.control-assistant > td { opacity: .55; }
+.control-cat-pill[data-cat="access"] { background: var(--aigp-cat-access, #539fe5); }
+.control-cat-pill[data-cat="ops"] { background: var(--aigp-cat-ops, #29ad32); }
+.control-cat-pill[data-cat="delivery"] { background: var(--aigp-cat-delivery, #ff5d64); }
+.control-cat-pill[data-cat="platform"] { background: var(--aigp-cat-platform, #b48bf7); }
+/* Candidate reviews: the opened use-case row and its checks share one left rule and background. */
+.review-table tr.review-open > td { background: var(--box-alt, #192534); }
+.review-table tr.review-open > td:first-child, .review-table tr.review-detail > td { border-left: 3px solid var(--box-action, #539fe5); }
+.review-table tr.review-detail > td { padding: 4px 12px 14px 28px; }

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "aigp:assistant-answer",
+  "title": "The AIGP assistant's reply as the shared Gateway answers the smoke probe (demo_acceptance assistant_call)",
+  "description": "The onboarding agent's reply (onboarding-agent agent.py ask): an answer, or the platform refusal unchanged.",
+  "type": "object",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "required": [
+        "answer",
+        "citations",
+        "request_id"
+      ]
+    },
+    {
+      "required": [
+        "refusal",
+        "error_type",
+        "request_id"
+      ]
+    }
+  ],
+  "properties": {
+    "answer": {
+      "type": "string"
+    },
+    "citations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "fact": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "prompt_version": {
+      "type": "string"
+    },
+    "request_id": {
+      "type": "string"
+    },
+    "refusal": {
+      "type": "string"
+    },
+    "error_type": {
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "editions": {
+    "demo": {
+      "deployment.edition.aigp_agents_evaluations": "off",
+      "deployment.edition.bucket_versioning": "Suspended",
+      "deployment.edition.data_deletion_policy": "Delete",
+      "deployment.edition.hardening_mode": "demo",
+      "deployment.edition.iam_analysis": "report",
+      "deployment.edition.key_mode": "per_use_case",
+      "deployment.edition.log_retention_days": "7",
+      "deployment.edition.model_fault_injection": "on",
+      "deployment.edition.named_data_deletion_policy": "Delete",
+      "deployment.edition.onboarding_window_hours": 8,
+      "deployment.edition.point_in_time_recovery": "false",
+      "deployment.edition.policy_engine_mode": "ENFORCE",
+      "deployment.edition.report_live_reads": "skip",
+      "deployment.edition.sdk_release": "signed-candidate",
+      "deployment.edition.separation_of_duties": false,
+      "deployment.edition.table_deletion_protection": "false",
+      "deployment.edition.use_case_approvers": 1
+    },
+    "production": {
+      "deployment.edition.aigp_agents_evaluations": "on",
+      "deployment.edition.bucket_versioning": "Enabled",
+      "deployment.edition.data_deletion_policy": "Retain",
+      "deployment.edition.hardening_mode": "production",
+      "deployment.edition.iam_analysis": "block",
+      "deployment.edition.key_mode": "per_purpose",
+      "deployment.edition.log_retention_days": "30",
+      "deployment.edition.model_fault_injection": "off",
+      "deployment.edition.named_data_deletion_policy": "RetainExceptOnCreate",
+      "deployment.edition.onboarding_window_hours": 4,
+      "deployment.edition.point_in_time_recovery": "true",
+      "deployment.edition.policy_engine_mode": "ENFORCE",
+      "deployment.edition.report_live_reads": "run",
+      "deployment.edition.sdk_release": "published",
+      "deployment.edition.separation_of_duties": true,
+      "deployment.edition.table_deletion_protection": "true",
+      "deployment.edition.use_case_approvers": 2
+    }
+  },
+  "hub": {
+    "cd.ci_cd.cd_stages": [
+      "dev",
+      "test",
+      "prod"
+    ],
+    "cd.ci_cd.flow_steps": [
+      "preflight",
+      "apply",
+      "read_back",
+      "test_call"
+    ],
+    "cd.ci_cd.promotion_approval_required": true,
+    "cd.ci_cd.retirement_rule_ref": "retire:v1",
+    "cd.ci_cd.rollback_rule_ref": "rollback:v1",
+    "cd.profiles.cd_profile_ref": "cd:reviewed@1",
+    "cd.stages": [
+      "dev",
+      "test",
+      "prod"
+    ],
+    "ci.ci_cd.ci_required_gates": [
+      "tests"
+    ],
+    "ci.profiles.ci_profile_ref": "ci:reference@1",
+    "data.classifications": [
+      "public",
+      "internal",
+      "confidential",
+      "restricted"
+    ],
+    "deployment.denied_iam_actions": [
+      "iam:CreateUser",
+      "iam:CreateAccessKey",
+      "iam:DeleteRolePermissionsBoundary",
+      "iam:PutRolePermissionsBoundary",
+      "kms:ScheduleKeyDeletion",
+      "cognito-idp:UpdateUserPool",
+      "cognito-idp:DeleteUserPool",
+      "bedrock-agentcore:UpdateGateway",
+      "bedrock-agentcore:DeleteGateway"
+    ],
+    "deployment.encryption_required_resource_types": [
+      "AWS::BedrockAgentCore::Memory",
+      "AWS::DynamoDB::Table",
+      "AWS::Logs::LogGroup",
+      "AWS::S3::Bucket"
+    ],
+    "deployment.profiles.deployment_profile_ref": "deployment:reviewed@1",
+    "deployment.rollback_pause_days": 7,
+    "deployment.wiring.enforce_readiness_days": 7,
+    "finops.aws_budgets_backstop.action_threshold_percent": 80,
+    "finops.aws_budgets_backstop.monthly_limit_usd": "1000000",
+    "finops.estimate_start_date": "2026-12-25",
+    "finops.gateway_budget.use_case_daily_usd": 10000,
+    "gateway.model_request.document_chars": 10000,
+    "gateway.model_request.documents": 10,
+    "gateway.model_request.history_turn_chars": 99999,
+    "gateway.model_request.history_turns": 20,
+    "gateway.model_request.request_turn_chars": 100000,
+    "gateway.model_request.system_chars": 100000,
+    "gateway.request_size_caps_json": "{\"*\": 4000000}",
+    "guardrails.automatic_pause.violation_limit": 3,
+    "guardrails.automatic_pause.window_minutes": 60,
+    "guardrails.content_filter.threshold": 0.2,
+    "guardrails.enabled": true,
+    "guardrails.guardrail.content_filter_strength": "MEDIUM",
+    "guardrails.guardrail.prompt_attack_input_strength": "HIGH",
+    "guardrails.prompt_attack.threshold": 0.6,
+    "health.error_rate_percent_max": 5,
+    "health.min_invocations": 10,
+    "identity.profiles.identity_profile_ref": "identity:console@1",
+    "max_tokens": 100000,
+    "models.fallback": "us.anthropic.claude-opus-5-5",
+    "models.model_fallback.circuit_breaker": "ENABLED",
+    "models.model_fallback.errors": [
+      "CONNECTION_ERROR",
+      "FIRST_BYTE_TIMEOUT"
+    ],
+    "models.model_fallback.first_byte_timeout_ms": 60000,
+    "models.model_fallback.status_codes": [
+      "429",
+      "5XX"
+    ],
+    "models.primary": "us.anthropic.claude-haiku-5-5",
+    "observability.evidence_retention.approvals_and_drafts_days": 90,
+    "observability.evidence_retention.control_bundle_objects_days": 90,
+    "observability.evidence_retention.lambda_versions_days": 30,
+    "observability.evidence_retention.local_build_copies_days": 1,
+    "observability.evidence_retention.receipts_days": 365,
+    "observability.policy_logs.enabled": true,
+    "observability.profiles.health_profile_ref": "health:reference@1",
+    "observability.profiles.observability_profile_ref": "observability:console@1",
+    "observability.retention_days": 7,
+    "rate.assistant_rpm": 60,
+    "rate.assistant_tpm": 100000,
+    "rate.tool_calls_per_minute": 10000,
+    "registry.profiles.contract_profile_refs": [
+      "contracts:reference@1"
+    ],
+    "registry.profiles.policy_profile_refs": [
+      "policy:reference@1"
+    ],
+    "registry.record.name_prefix": "{use_case}.",
+    "registry.record.required_fields": [
+      "Description",
+      "DisplayName"
+    ]
+  },
+  "schema": "aigp.control-seed.v1"
+}

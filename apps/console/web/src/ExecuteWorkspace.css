@@ -1,0 +1,27 @@
+/* Execute > Onboarding: the lifecycle legend as numbered stages in a row (workflow order, not a result). */
+.onboarding-stages { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
+.onboarding-stages li { display: flex; align-items: center; gap: 8px; color: #a4abb7; }
+.onboarding-stages span { display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 50%;
+  border: 1px solid #539fe5; color: #539fe5; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* What Execute does: a horizontal flow of numbered nodes joined by arrows, coloured by state; a node opens its detail. */
+.execute-flow { margin: 0; padding: 4px 0; list-style: none; display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px 0; --flow: #8d99a8; }
+.execute-flow li { display: flex; align-items: center; }
+.execute-flow li + li::before { content: "\2192"; padding: 0 8px; color: #8d99a8; font-size: 18px; }
+.execute-flow li[data-state="running"] { --flow: #539fe5; }
+.execute-flow li[data-state="done"] { --flow: #3eea7d; }
+.execute-flow li[data-state="failed"] { --flow: #ea3e3e; }
+.execute-flow-node { all: unset; cursor: pointer; display: grid; justify-items: center; gap: 4px; inline-size: 116px; padding: 8px 6px; text-align: center;
+  border: 1px solid var(--flow); border-radius: 8px; color: #d1d5db; font-size: 13px; }
+.execute-flow-node[aria-pressed="true"] { background: #192534; box-shadow: 0 0 0 1px var(--flow); }
+.execute-flow-node:focus-visible { outline: 2px solid #539fe5; outline-offset: 2px; }
+.execute-flow-number { display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 50%; background: var(--flow); color: #0f141a; font-weight: 700; font-size: 12px; }
+.execute-flow-state { color: var(--flow); font-size: 12px; font-weight: 700; }
+.execute-flow-node { position: relative; }
+/* The open node joins its panel with a connector line in the node's colour. */
+.execute-flow li[data-open="true"] .execute-flow-node::after { content: ""; position: absolute; inset-block-end: -10px; inset-inline-start: 50%; block-size: 10px; border-inline-start: 2px solid var(--flow); }
+.execute-flow-panel { --flow: #539fe5; margin-top: 10px; padding: 10px 12px; display: grid; gap: 6px; border: 1px solid var(--flow); border-left-width: 3px; background: #192534; border-radius: 4px; }
+.execute-flow-panel[hidden] { display: none; }
+.execute-flow-panel[data-state="failed"] { --flow: #ea3e3e; }
+.execute-flow-panel[data-state="done"] { --flow: #3eea7d; }
+.execute-flow-panel[data-state="waiting"], .execute-flow-panel[data-state="skipped"] { --flow: #8d99a8; }
+/* Stack resources in plain words: name and status, then the logical ID and the usual time, muted. */
